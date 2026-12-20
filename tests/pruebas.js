@@ -1,0 +1,211 @@
+/* Pruebas de la herramienta de sondeos eléctricos verticales. Uso: node tests/pruebas.js */
+"use strict";
+var path = require("path");
+var D = require(path.join(__dirname, "../js/directo.js"));
+var I = require(path.join(__dirname, "../js/inversion.js"));
+var X = require(path.join(__dirname, "../js/datos.js"));
+var R = require(path.join(__dirname, "referencias.json"));
+
+var total = 0, fallas = 0, seccion = "";
+function ok(cond, msg) { total++; if (!cond) { fallas++; console.log("FALLA [" + seccion + "]: " + msg); } }
+function rel(a, b) { return Math.abs(a / b - 1); }
+function cerca(a, b, tol, msg) { ok(rel(a, b) <= tol, msg + " (" + a + " vs " + b + ", dif. rel. " + rel(a, b).toExponential(2) + ")"); }
+function maxRel(f, g, lista) { var m = 0; lista.forEach(function (x) { m = Math.max(m, rel(f(x), g(x))); }); return m; }
+function logspace(a, b, n) { var o = []; for (var k = 0; k < n; k++) o.push(Math.pow(10, a + (b - a) * k / (n - 1))); return o; }
+function informe(nombre, valor) { console.log("  " + nombre + (valor ? ": " + valor : "")); }
+
+// ---------------------------------------------------------------- 1. Semiespacio homogéneo
+seccion = "semiespacio";
+logspace(-1, 4, 11).forEach(function (s) {
+  cerca(D.schlumbergerIdeal(s, [137], []), 137, 1e-12, "Schlumberger ideal s=" + s);
+  cerca(D.schlumberger(s, s / 10, [137, 137], [5]), 137, 1e-9, "Schlumberger MN finito, dos capas iguales, s=" + s);
+  cerca(D.wenner(s, [137, 137, 137], [2, 30]), 137, 1e-9, "Wenner, tres capas iguales, a=" + s);
+});
+
+// ---------------------------------------------------------------- 2. Dos capas: solución exacta por imágenes
+seccion = "dos capas exactas";
+var peorS = 0, peorW = 0, peorF = 0;
+function Gimg(r, r1, r2, h) { var k = (r2 - r1) / (r2 + r1), s = 0, kn = 1; for (var n = 1; n < 5e6; n++) { kn *= k; s += kn / Math.sqrt(r * r + 4 * n * n * h * h); if (Math.abs(kn) < 1e-18) break; } return r1 * (1 / r + 2 * s); }
+[-0.99, -0.95, -0.8, -0.5, -0.2, 0.2, 0.5, 0.8, 0.95, 0.99].forEach(function (k) {
+  var r1 = 50, r2 = r1 * (1 + k) / (1 - k);
+  logspace(-2, 3, 41).forEach(function (s) {
+    peorS = Math.max(peorS, rel(D.schlumbergerIdeal(s, [r1, r2], [1]), D.dosCapasSchlumberger(s, r1, r2, 1)));
+    peorW = Math.max(peorW, rel(D.wenner(s, [r1, r2], [1]), D.dosCapasWenner(s, r1, r2, 1)));
+    var b = s / 5, ex = 2 * (Gimg(s - b, r1, r2, 1) - Gimg(s + b, r1, r2, 1)) / (2 / (s - b) - 2 / (s + b));
+    peorF = Math.max(peorF, rel(D.schlumberger(s, b, [r1, r2], [1]), ex));
+  });
+});
+ok(peorS < 1e-10, "Schlumberger ideal contra la serie de imágenes: " + peorS);
+ok(peorW < 1e-6, "Wenner contra la serie de imágenes: " + peorW);
+ok(peorF < 1e-6, "Schlumberger con MN/2 = AB/10 contra la serie de imágenes: " + peorF);
+informe("dos capas, k de −0.99 a 0.99, AB/2/h de 0.01 a 1000: Schlumberger ideal " + peorS.toExponential(1) + ", Wenner " + peorW.toExponential(1) + ", Schlumberger MN finito " + peorF.toExponential(1), "");
+
+// ---------------------------------------------------------------- 3. Cuadratura de alta precisión (mpmath, 25 cifras)
+seccion = "cuadratura";
+var pq = { S: 0, W: 0, P: 0 };
+Object.keys(R.modelos).forEach(function (nom) {
+  var M = R.modelos[nom];
+  R.S.forEach(function (s, i) {
+    pq.S = Math.max(pq.S, rel(D.schlumbergerIdeal(s, M.rho, M.h), M.schlumberger_ideal[i]));
+    pq.W = Math.max(pq.W, rel(D.wenner(s, M.rho, M.h), M.wenner[i]));
+  });
+  var med = R.pygimli.ab2.map(function (a, i) { return { arreglo: "S", s: a, b: R.pygimli.mn2[i] }; });
+  D.curva(med, M.rho, M.h).forEach(function (v, i) { pq.P = Math.max(pq.P, rel(v, M.pygimli_mn10[i])); });
+});
+ok(pq.S < 1e-10, "Schlumberger ideal contra cuadratura: " + pq.S);
+ok(pq.W < 1e-5, "Wenner contra cuadratura: " + pq.W);
+ok(pq.P < 1e-9, "Schlumberger MN/2 = AB/20 contra pyGIMLi: " + pq.P);
+informe("6 modelos de 3 a 5 capas, AB/2 de 1 a 1000 m: Schlumberger ideal " + pq.S.toExponential(1) + ", Wenner " + pq.W.toExponential(1) + " (cuadratura); MN finito " + pq.P.toExponential(1) + " (pyGIMLi " + R.pygimli.version + ")", "");
+
+// ---------------------------------------------------------------- 4. Curva rápida (convolución desfasada) contra exacta
+seccion = "curva rápida";
+var rnd = I.azar(12345), peorR = 0;
+for (var t = 0; t < 150; t++) {
+  var n = 2 + Math.floor(rnd() * 5), rho = [], h = [];
+  for (var i = 0; i < n; i++) rho.push(Math.pow(10, 4 * rnd()));
+  for (i = 0; i < n - 1; i++) h.push(Math.pow(10, -1 + 3.5 * rnd()));
+  var med = [];
+  logspace(0, 3, 19).forEach(function (L) { med.push({ arreglo: "S", s: L, b: 0 }, { arreglo: "S", s: L, b: L * 0.05 }, { arreglo: "S", s: L, b: L * 0.01 }, { arreglo: "W", s: L }); });
+  var ex = D.curva(med, rho, h, false), ra = D.curva(med, rho, h, true);
+  for (i = 0; i < ex.length; i++) peorR = Math.max(peorR, rel(ra[i], ex[i]));
+}
+ok(peorR < 2e-5, "curva rápida contra exacta en 150 modelos al azar de 2 a 6 capas con contrastes hasta 10⁴: " + peorR);
+informe("curva rápida (solo dentro de las inversiones) contra exacta", peorR.toExponential(1));
+
+// ---------------------------------------------------------------- 5. Propiedades físicas
+seccion = "propiedades";
+[[[30, 300], [5]], [[500, 20, 2000], [3, 10]], [[10, 100, 1, 1000], [2, 5, 3]]].forEach(function (m) {
+  cerca(D.schlumbergerIdeal(1e-3 * m[1][0], m[0], m[1]), m[0][0], 1e-3, "asíntota superficial " + m[0]);
+  cerca(D.schlumbergerIdeal(1e5 * m[1].reduce(function (a, b) { return a + b; }), m[0], m[1]), m[0][m[0].length - 1], 1e-3, "asíntota profunda " + m[0]);
+});
+// MN finito tiende al ideal
+cerca(D.schlumberger(40, 0.2, [100, 10, 1000], [5, 15]), D.schlumbergerIdeal(40, [100, 10, 1000], [5, 15]), 1e-4, "MN/2 = AB/200 cerca del ideal");
+ok(rel(D.schlumberger(40, 8, [100, 10, 1000], [5, 15]), D.schlumbergerIdeal(40, [100, 10, 1000], [5, 15])) > 1e-3, "MN/2 = AB/10 ya se aparta del ideal");
+// Equivalencia de Dar Zarrouk: misma S de la capa conductora delgada da casi la misma curva.
+(function () {
+  var a = [100, 10, 1000], ha = [10, 2], b = [100, 5, 1000], hb = [10, 1], c = [100, 10, 1000], hc = [10, 1], dEq = 0, dDist = 0;
+  logspace(0, 3, 31).forEach(function (s) { dEq = Math.max(dEq, rel(D.schlumbergerIdeal(s, b, hb), D.schlumbergerIdeal(s, a, ha))); dDist = Math.max(dDist, rel(D.schlumbergerIdeal(s, c, hc), D.schlumbergerIdeal(s, a, ha))); });
+  ok(dEq < 0.02 && dDist > 3 * dEq, "equivalencia S: misma h/ρ cambia la curva " + (100 * dEq).toFixed(2) + " %, la mitad de h con la misma ρ la cambia " + (100 * dDist).toFixed(1) + " %");
+})();
+ok(D.tipoCurva([100, 10, 1000]) === "H" && D.tipoCurva([10, 100, 1]) === "K" && D.tipoCurva([1, 10, 100]) === "A" && D.tipoCurva([100, 10, 1]) === "Q" && D.tipoCurva([80, 12, 150, 2000]) === "HA", "tipos de curva");
+(function () { var z = D.darZarrouk([10, 100, 5], [2, 3]); cerca(z.Stotal, 0.2 + 0.03, 1e-12, "S total"); cerca(z.Ttotal, 20 + 300, 1e-12, "T total"); })();
+cerca(D.factorSchlumberger(10, 1), Math.PI * 99 / 2, 1e-12, "K Schlumberger");
+cerca(D.factorWenner(5), 10 * Math.PI, 1e-12, "K Wenner");
+cerca(D.factorGeometrico(9, 11, 11, 9), D.factorSchlumberger(10, 1), 1e-12, "K general = K Schlumberger");
+
+// ---------------------------------------------------------------- 6. Álgebra lineal
+seccion = "álgebra";
+(function () {
+  var A = [[4, 1, 2], [1, 3, 0.5], [2, 0.5, 5]], x = I.resolver(A, [1, 2, 3]);
+  [0, 1, 2].forEach(function (k) { cerca(A[k][0] * x[0] + A[k][1] * x[1] + A[k][2] * x[2], [1, 2, 3][k], 1e-12, "resolver fila " + k); });
+  var e = I.propios(A), traza = e.valores.reduce(function (a, b) { return a + b; });
+  cerca(traza, 12, 1e-12, "traza = suma de valores propios");
+  var P = I.seudoinversa(A), Ax = 0;
+  for (var k = 0; k < 3; k++) Ax = Math.max(Ax, Math.abs(P[0][k] * A[k][0] + P[0][k] * 0) >= 0 ? 0 : 1);
+  var prod = [0, 1, 2].map(function (i) { return [0, 1, 2].map(function (j) { var s = 0; for (var k = 0; k < 3; k++) s += P[i][k] * A[k][j]; return s; }); });
+  ok(prod.every(function (f, i) { return f.every(function (v, j) { return Math.abs(v - (i === j ? 1 : 0)) < 1e-10; }); }), "seudoinversa de una matriz regular es la inversa");
+})();
+
+// ---------------------------------------------------------------- 7. Inversión: datos sin ruido
+seccion = "inversión sin ruido";
+(function () {
+  var rho = [250, 30, 1200], h = [4, 15], med = X.distanciasCampo(300), obs = D.curva(med, rho, h);
+  var r = I.invertirCapas({ medidas: med, obs: obs, err: obs.map(function () { return 0.02; }) }, 3, { arranques: 8 });
+  ok(r.chi2N < 1e-6, "χ²/N casi cero sin ruido: " + r.chi2N);
+  rho.forEach(function (v, i) { cerca(r.rho[i], v, 2e-3, "ρ" + (i + 1) + " recuperada"); });
+  h.forEach(function (v, i) { cerca(r.h[i], v, 2e-3, "h" + (i + 1) + " recuperado"); });
+})();
+
+// ---------------------------------------------------------------- 8. Inversión del conjunto con ruido de pyGIMLi
+seccion = "inversión con ruido";
+var Q = R.inversion, datosQ = { medidas: Q.ab2.map(function (a, i) { return { arreglo: "S", s: a, b: Q.mn2[i] }; }), obs: Q.observado, err: Q.observado.map(function () { return Q.error; }) };
+var suaveQ = I.occam(datosQ, {}), capasQ;
+ok(suaveQ.alcanzoObjetivo && Math.abs(suaveQ.chi2N - 1) < 0.01, "Occam llega a χ²/N = 1: " + suaveQ.chi2N);
+(function () {
+  var el = I.elegirCapas(datosQ, 6, { suave: suaveQ });
+  ok(el.sugerido === 4, "BIC elige 4 capas (el modelo verdadero tiene 4): " + el.sugerido);
+  capasQ = el.resultados[3];
+  // pyGIMLi mide el error como σ = 0.03 en ln ρa; aquí σ = ln(1.03). Se corrige el χ² por ese factor.
+  var chiPg = Q.pygimli.cercano.chi2 * Math.pow(0.03 / Math.log(1.03), 2);
+  cerca(capasQ.chi2N, chiPg, 0.01, "mismo χ²/N que pyGIMLi desde un arranque cercano");
+  ok(capasQ.chi2N < Q.pygimli.defecto.chi2 / 5, "mejor que pyGIMLi con su arranque por defecto (" + Q.pygimli.defecto.chi2.toFixed(2) + "): " + capasQ.chi2N.toFixed(3));
+  [0, 1, 3].forEach(function (k) { cerca(capasQ.rho[k], Q.pygimli.cercano.rho[k], 0.005, "ρ" + (k + 1) + " igual a pyGIMLi"); });
+  [0, 1].forEach(function (k) { cerca(capasQ.h[k], Q.pygimli.cercano.h[k], 0.005, "h" + (k + 1) + " igual a pyGIMLi"); });
+  cerca(capasQ.h[2] * capasQ.rho[2], Q.pygimli.cercano.h[2] * Q.pygimli.cercano.rho[2], 0.005, "T de la capa 3 igual a pyGIMLi");
+  informe("conjunto con 3 % de ruido: χ²/N " + capasQ.chi2N.toFixed(3) + " (pyGIMLi " + chiPg.toFixed(3) + "); ρ = " + capasQ.rho.map(function (v) { return v.toPrecision(4); }).join(", ") + "; h = " + capasQ.h.map(function (v) { return v.toPrecision(4); }).join(", "), "");
+})();
+
+// ---------------------------------------------------------------- 9. Metropolis–Hastings
+seccion = "muestreo";
+(function () {
+  // Gaussiana 2D correlacionada: media (1, −2), σ = (0.5, 2), r = 0.8.
+  var mu = [1, -2], s = [0.5, 2], r = 0.8, det = 1 - r * r;
+  var lp = function (x) { var a = (x[0] - mu[0]) / s[0], b = (x[1] - mu[1]) / s[1]; return -0.5 * (a * a - 2 * r * a * b + b * b) / det; };
+  var res = I.metropolis(lp, [0, 0], [[1, 0], [0, 1]], { calentamiento: 20000, muestras: 200000, cada: 5, semilla: 3 });
+  var m0 = 0, m1 = 0, v0 = 0, v1 = 0, c = 0, N = res.muestras.length;
+  res.muestras.forEach(function (x) { m0 += x[0] / N; m1 += x[1] / N; });
+  res.muestras.forEach(function (x) { v0 += (x[0] - m0) * (x[0] - m0) / N; v1 += (x[1] - m1) * (x[1] - m1) / N; c += (x[0] - m0) * (x[1] - m1) / N; });
+  ok(Math.abs(m0 - 1) < 0.05 && Math.abs(m1 + 2) < 0.2, "media de una gaussiana conocida: " + m0.toFixed(3) + ", " + m1.toFixed(3));
+  cerca(Math.sqrt(v0), 0.5, 0.05, "desviación 1"); cerca(Math.sqrt(v1), 2, 0.05, "desviación 2");
+  ok(Math.abs(c / Math.sqrt(v0 * v1) - 0.8) < 0.03, "correlación 0.8: " + (c / Math.sqrt(v0 * v1)).toFixed(3));
+  var q = res.muestras.map(function (x) { return x[0]; });
+  ok(Math.abs(I.percentil(q, 0.05) - (1 - 1.645 * 0.5)) < 0.06 && Math.abs(I.percentil(q, 0.95) - (1 + 1.645 * 0.5)) < 0.06, "percentiles 5 y 95");
+})();
+(function () {
+  var eq = I.equivalencia(datosQ, capasQ, { muestras: 30000, calentamiento: 8000, semilla: 11 });
+  var eq2 = I.equivalencia(datosQ, capasQ, { muestras: 30000, calentamiento: 8000, semilla: 11 });
+  ok(eq.capas[1].rho.p50 === eq2.capas[1].rho.p50, "misma semilla, mismo resultado");
+  var dentro = function (q, v) { return q.p05 <= v && v <= q.p95; }, rv = Q.rho_verdadero, hv = Q.h_verdadero;
+  ok(dentro(eq.capas[0].rho, rv[0]) && dentro(eq.capas[0].h, hv[0]), "capa 1 verdadera dentro del 90 %");
+  ok(dentro(eq.capas[1].S, hv[1] / rv[1]), "S verdadera de la capa 2 dentro del 90 %");
+  ok(dentro(eq.capas[2].T, hv[2] * rv[2]), "T verdadera de la capa 3 dentro del 90 %");
+  ok(dentro(eq.capas[3].rho, rv[3]), "semiespacio verdadero dentro del 90 %");
+  ok(eq.capas[2].rho.p95 / eq.capas[2].rho.p05 > 5 * eq.capas[2].T.p95 / eq.capas[2].T.p05, "capa 3 resistiva: T mucho mejor definida que ρ (equivalencia T)");
+  ok(eq.aceptacion > 0.1 && eq.aceptacion < 0.6, "tasa de aceptación razonable: " + eq.aceptacion.toFixed(2));
+  informe("equivalencia, capa 3: ρ de " + eq.capas[2].rho.p05.toPrecision(3) + " a " + eq.capas[2].rho.p95.toPrecision(3) + " Ω·m, T de " + eq.capas[2].T.p05.toPrecision(4) + " a " + eq.capas[2].T.p95.toPrecision(4) + " Ω·m² (verdadero 12 000)", "");
+})();
+
+// ---------------------------------------------------------------- 10. Lectura de datos
+seccion = "datos";
+(function () {
+  var d = X.leer("AB/2;MN/2;rho_a\n1;0,25;100\n2;0,25;90\n3;0,5;80\n5;0,5;70\n8;1;60\n10;1;55", "S", 3);
+  ok(d.medidas.length === 6 && d.obs[2] === 80 && d.medidas[2].b === 0.5 && d.err[0] === 0.03, "punto y coma con coma decimal");
+  d = X.leer("ab2,mn2,V,I\n10,1,50,100", "S", 3);
+  cerca(d.obs[0], D.factorSchlumberger(10, 1) * 0.5, 1e-12, "rho_a = K·V/I");
+  d = X.leer("AB\tMN\trho\n20\t2\t40", "S", 3);
+  ok(d.medidas[0].s === 10 && d.medidas[0].b === 1, "columnas AB y MN completas se dividen entre 2");
+  d = X.leer("1,5 120\n2,5 100\n4 90", "W", 3);
+  ok(d.medidas.length === 3 && d.medidas[0].s === 1.5 && d.medidas[0].arreglo === "W", "Wenner con espacios y coma decimal");
+  d = X.leer("1 0.5 100 2\n3 0.5 50 4", "S", 3);
+  ok(d.err[1] === 0.04, "cuarta columna = error en %");
+  d = X.leer("5;0.25;100\n1;0.25;120", "S", 3);
+  ok(d.medidas[0].s === 1, "ordena por AB/2");
+  d = X.leer("2;3;100", "S", 3);
+  ok(d.medidas.length === 0 && d.avisos.length, "rechaza MN/2 ≥ AB/2");
+  var e = X.ejemplo("aluvial"), txt = X.aTexto(e), d2 = X.leer(txt, "S", 3);
+  ok(d2.medidas.length === e.medidas.length && Math.abs(d2.obs[5] - e.obs[5]) < 1e-9, "ida y vuelta por texto");
+})();
+
+// ---------------------------------------------------------------- 11. Interpretación
+seccion = "interpretación";
+cerca(X.archie(25, 0.3, 2), 25 / 0.09, 1e-12, "Archie");
+(function () {
+  var v = X.ventanaAcuifero(25, 0.2, 0.4);
+  cerca(v.min, 25 * Math.pow(0.4, -1.3), 1e-12, "ventana mínima"); cerca(v.max, 25 / 0.04, 1e-12, "ventana máxima");
+  ok(/acuífero/.test(X.interpretarCapa(150, 25, 0.2, 0.4).lectura), "150 Ω·m con agua de 25 Ω·m: posible acuífero");
+  ok(/arcilla/.test(X.interpretarCapa(8, 25, 0.2, 0.4).lectura), "8 Ω·m: más conductora que un acuífero limpio");
+  ok(/roca/.test(X.interpretarCapa(5000, 25, 0.2, 0.4).lectura), "5000 Ω·m: roca");
+})();
+
+// ---------------------------------------------------------------- 12. Ejemplos sintéticos de la página
+seccion = "ejemplos";
+Object.keys(X.EJEMPLOS).forEach(function (k) {
+  var e = X.ejemplo(k), n = e.verdadero.rho.length;
+  var r = I.invertirCapas(e, n, { arranques: 10 });
+  ok(r.chi2N < 2, k + ": χ²/N " + r.chi2N.toFixed(2));
+  cerca(r.rho[0], e.verdadero.rho[0], 0.15, k + ": ρ1");
+  cerca(r.rho[n - 1], e.verdadero.rho[n - 1], 0.25, k + ": semiespacio");
+});
+
+console.log("\n" + (total - fallas) + " de " + total + " pruebas pasaron." + (fallas ? " " + fallas + " fallaron." : ""));
+process.exit(fallas ? 1 : 0);

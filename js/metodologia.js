@@ -1,0 +1,114 @@
+/* Pestaña de metodología: ecuaciones (KaTeX), verificación y referencias. */
+(function (root) {
+  "use strict";
+  function ec(tex) { return "<div class='ecuacion' data-tex='" + tex.replace(/'/g, "&#39;") + "'></div>"; }
+  function i(tex) { return "<span data-texi='" + tex.replace(/'/g, "&#39;") + "'></span>"; }
+  function doi(d) { return "<a href='https://doi.org/" + d + "'>doi:" + d + "</a>"; }
+
+  var HTML = [
+    "<h2>Metodología</h2>",
+    "<p>La herramienta interpreta sondeos eléctricos verticales con un modelo de <b>capas horizontales, homogéneas e isótropas</b> sobre un semiespacio. Calcula la curva de resistividad aparente de un modelo (problema directo), busca el modelo que mejor explica los datos (inversión por capas y modelo suave) y muestrea todos los modelos que los explican casi igual de bien (equivalencia).</p>",
+
+    "<h3>1. Resistividad aparente</h3>",
+    "<p>Se inyecta una corriente " + i("I") + " por los electrodos A y B y se mide la diferencia de potencial " + i("\\Delta V") + " entre M y N, todos en línea sobre la superficie. La resistividad aparente es la de un semiespacio homogéneo que daría la misma lectura:</p>",
+    ec("\\rho_a = K\\,\\frac{\\Delta V}{I}, \\qquad K = \\frac{2\\pi}{\\dfrac{1}{AM} - \\dfrac{1}{AN} - \\dfrac{1}{BM} + \\dfrac{1}{BN}}"),
+    "<p>Para Schlumberger, con " + i("L = AB/2") + " y " + i("b = MN/2") + ", " + i("K = \\pi (L^2 - b^2)/(2b)") + "; para Wenner con separación " + i("a") + ", " + i("K = 2\\pi a") + ". Si pegas " + i("V") + " e " + i("I") + " (en unidades coherentes, por ejemplo mV y mA), la página calcula " + i("\\rho_a") + " con estas fórmulas.</p>",
+
+    "<h3>2. Problema directo</h3>",
+    "<p>Para una Tierra de " + i("n") + " capas con resistividades " + i("\\rho_1, \\dots, \\rho_n") + " y espesores " + i("h_1, \\dots, h_{n-1}") + ", la solución de la ecuación de Laplace con un electrodo puntual en la superficie se escribe con la <b>transformada de resistividad</b> " + i("T(\\lambda)") + ", que se obtiene de abajo hacia arriba con la recurrencia de Pekeris (1940) (Koefoed, 1979):</p>",
+    ec("T_n = \\rho_n, \\qquad T_i = \\frac{T_{i+1} + \\rho_i \\tanh(\\lambda h_i)}{1 + T_{i+1}\\tanh(\\lambda h_i)/\\rho_i}, \\qquad T(\\lambda) = T_1"),
+    "<p>El potencial a una distancia " + i("r") + " de un electrodo de corriente es " + i("V(r) = I\\,G(r)/(2\\pi)") + " con</p>",
+    ec("G(r) = \\int_0^\\infty T(\\lambda)\\, J_0(\\lambda r)\\, d\\lambda = \\frac{\\rho_1}{r} + \\int_0^\\infty \\left[T(\\lambda) - \\rho_1\\right] J_0(\\lambda r)\\, d\\lambda"),
+    "<p>y para un arreglo cualquiera " + i("\\rho_a = K\\,[G(AM) - G(AN) - G(BM) + G(BN)]/(2\\pi)") + ". Con un Schlumberger ideal (" + i("MN \\to 0") + "), el cociente se vuelve una derivada y queda</p>",
+    ec("\\rho_a(L) = \\rho_1 + L^2 \\int_0^\\infty \\left[T(\\lambda) - \\rho_1\\right] J_1(\\lambda L)\\,\\lambda\\, d\\lambda"),
+    "<p>Restar " + i("\\rho_1") + " deja un integrando que se apaga como " + i("e^{-2\\lambda h_1}") + " y mejora la precisión. <b>MN finito.</b> Cuando el archivo trae MN/2, cada lectura se calcula con las cuatro distancias reales (" + i("AM = BN = L - b") + ", " + i("AN = BM = L + b") + "), sin suponer MN pequeño. No es un detalle: en 300 modelos al azar de 2 a 5 capas con contrastes de hasta " + i("10^4") + ", usar la fórmula ideal con MN/2 = AB/2 / 10 cambió " + i("\\rho_a") + " hasta 17 %, y con MN/2 = AB/2 / 20 hasta 5 %. Por eso los saltos entre tramos de MN/2 que se deben solo a la geometría ya quedan explicados por el modelo; los que sobran suelen ser efectos laterales.</p>",
+
+    "<h3>3. Transformada de Hankel numérica</h3>",
+    "<p>Las integrales se calculan con filtros digitales lineales, la técnica que introdujo Ghosh (1971) para la resistividad: con " + i("\\lambda_i = b_i/r") + ",</p>",
+    ec("\\int_0^\\infty f(\\lambda) J_\\nu(\\lambda r)\\, d\\lambda \\approx \\frac{1}{r}\\sum_i f\\!\\left(\\frac{b_i}{r}\\right) w_i"),
+    "<p>Para " + i("J_1") + " se usa el filtro de 201 puntos de Key (2012) y para " + i("J_0") + " el de 801 puntos de Anderson (1982), ambos con licencia CC BY 4.0 y tomados sin cambios de la librería libdlf. Se eligieron después de comparar 12 filtros publicados contra la solución exacta de dos capas: el de Key de 201 puntos es excelente para " + i("J_1") + " (error " + i("< 10^{-11}") + ") pero no para " + i("J_0") + " con este núcleo (hasta " + i("1.5\\times10^{-4}") + "), y el de Anderson da " + i("2\\times10^{-7}") + " para " + i("J_0") + ".</p>",
+    "<p>Dentro de las inversiones, donde el modelo se evalúa decenas de miles de veces, se usa la <b>convolución desfasada</b> de Anderson (1982): se calcula " + i("\\rho_a") + " (o " + i("r\\,G(r)") + ") en una malla de distancias con el mismo paso logarítmico del filtro, desplazada cuatro veces, de modo que todas comparten las mismas abscisas " + i("\\lambda") + " y " + i("T(\\lambda)") + " se evalúa una sola vez; luego se interpola en " + i("\\ln r") + " con un trazador cúbico. Es unas diez veces más rápido y difiere de la curva exacta en menos de " + i("2\\times10^{-5}") + " (prueba con 150 modelos al azar). Las curvas, residuos y valores que muestra la página se calculan siempre con la versión exacta.</p>",
+
+    "<h3>4. Verificación del problema directo</h3>",
+    "<p>Con <code>node tests/pruebas.js</code> (114 pruebas):</p>",
+    "<ul>",
+    "<li><b>Solución exacta de dos capas.</b> Por el método de imágenes (Keller y Frischknecht, 1966; Telford et al., 1990), con " + i("k = (\\rho_2 - \\rho_1)/(\\rho_2 + \\rho_1)") + ": " + i("\\rho_a = \\rho_1[1 + 2\\sum_n k^n (1 + (2nh/L)^2)^{-3/2}]") + " para Schlumberger y " + i("\\rho_a = \\rho_1[1 + 4\\sum_n k^n ((1 + (2nh/a)^2)^{-1/2} - (4 + (2nh/a)^2)^{-1/2})]") + " para Wenner. Con " + i("k") + " de −0.99 a 0.99 y " + i("L/h") + " de 0.01 a 1000, la diferencia máxima es " + i("1.8\\times10^{-12}") + " (Schlumberger ideal), " + i("2.8\\times10^{-7}") + " (Wenner) y " + i("4.4\\times10^{-7}") + " (Schlumberger con MN/2 = AB/2 / 5). Estas son las curvas patrón de dos capas que se tabulaban para interpretar a mano.</li>",
+    "<li><b>Cuadratura de alta precisión.</b> Seis modelos de 3 a 5 capas (tipos H, K, A, Q, uno de cinco capas y uno con contraste de 2900), integrados con <code>mpmath</code> a 25 cifras sin filtros digitales: diferencia máxima " + i("1.4\\times10^{-11}") + " en Schlumberger ideal y " + i("5\\times10^{-6}") + " en Wenner (en el modelo de contraste extremo; en los demás, " + i("< 5\\times10^{-8}") + ").</li>",
+    "<li><b>pyGIMLi.</b> La clase <code>VESModelling</code> de pyGIMLi 1.6.1 (Rücker et al., 2017), con MN/2 = AB/2 / 10 en los seis modelos: diferencia máxima " + i("1.3\\times10^{-11}") + ".</li>",
+    "<li>Semiespacio homogéneo, asíntotas (" + i("\\rho_a \\to \\rho_1") + " a distancias cortas y " + i("\\rho_n") + " a distancias largas), convergencia de MN finito al ideal, factores geométricos y la equivalencia de Dar Zarrouk (abajo).</li>",
+    "</ul>",
+    "<p>Los valores de referencia se guardaron en <code>tests/referencias.json</code> con <code>tests/generar_referencias.py</code> (necesita <code>pip install mpmath pygimli</code>), para que las pruebas corran con Node sin instalar nada.</p>",
+
+    "<h3>5. Inversión por capas</h3>",
+    "<p>Se buscan las resistividades y espesores que minimizan</p>",
+    ec("\\chi^2 = \\sum_{j=1}^{N} \\left(\\frac{\\ln\\rho_{a,j}^{\\,obs} - \\ln\\rho_{a,j}^{\\,mod}}{\\sigma_j}\\right)^2, \\qquad \\sigma_j = \\ln(1 + e_j)"),
+    "<p>con " + i("e_j") + " el error relativo de cada dato (3 % por defecto, o el de la columna de error). Trabajar con logaritmos de " + i("\\rho_a") + ", " + i("\\rho_i") + " y " + i("h_i") + " pesa igual un error de 5 % a cualquier nivel y obliga a que todo sea positivo. El método es Levenberg–Marquardt (Levenberg, 1944; Marquardt, 1963), con amortiguamiento escalado por la diagonal de " + i("J^TJ") + ", jacobiano por diferencias finitas y límites amplios: " + i("0.1 \\le \\rho \\le 10^5") + " Ω·m y espesores entre " + i("\\min(0.05, L_{min}/20)") + " y " + i("5 L_{max}") + ". Como el problema tiene mínimos locales, se arranca desde 11 o 12 modelos: uno con interfaces repartidas en escala logarítmica, uno tomado del modelo suave y diez al azar (con semilla fija, para que el resultado se repita); se queda el de menor " + i("\\chi^2") + " y se informa cuántos arranques llegaron a él.</p>",
+    "<p><b>Comparación con pyGIMLi.</b> Con un conjunto sintético de 4 capas (" + i("\\rho") + " = 120, 15, 400, 40 Ω·m; " + i("h") + " = 3, 12, 30 m), 25 lecturas con MN finito y 3 % de ruido gaussiano, la inversión de 4 capas de pyGIMLi arrancando cerca del modelo verdadero y la de esta herramienta llegan al mismo mínimo: " + i("\\chi^2/N = 0.339") + " en ambas (tras corregir que pyGIMLi usa " + i("\\sigma = 0.03") + " y aquí " + i("\\sigma = \\ln 1.03") + "), " + i("\\rho") + " = 119.4, 13.55, 434, 41.05 Ω·m y " + i("h") + " = 3.07, 10.9, 27.1 m, iguales a los de pyGIMLi en menos de 0.2 % salvo " + i("\\rho_3") + " y " + i("h_3") + " (1.5 % y 1.6 %), cuyo producto coincide en 0.1 %: es la capa resistiva equivalente de la sección 7, donde los datos solo fijan " + i("T = h\\rho") + ". Con su arranque por defecto, pyGIMLi quedó atrapado en un mínimo local con " + i("\\chi^2/N = 4.6") + ": de ahí los arranques múltiples.</p>",
+    "<p><b>Incertidumbre linealizada.</b> Alrededor del mejor ajuste, " + i("C = (J^TJ)^{-1}") + " con " + i("J") + " escalado por " + i("\\sigma") + " (multiplicada por " + i("\\chi^2/(N-M)") + " si es mayor que 1). La tabla del modelo muestra " + i("e^{\\sigma}") + " como factor: el valor estaría entre el ajustado dividido y multiplicado por ese número (1σ). Es solo una aproximación; la sección 7 la reemplaza cuando la curva no es lineal en los parámetros.</p>",
+    "<p><b>Número de capas.</b> Con la opción automática se invierte con 1 a 6 capas (sin pasar de " + i("(N-1)/2") + " parámetros) y se elige la de menor criterio de información bayesiano (Schwarz, 1978), " + i("\\mathrm{BIC} = \\chi^2 + M\\ln N") + " con " + i("M = 2n - 1") + ": una capa más solo se acepta si baja el desajuste lo suficiente para pagar sus dos parámetros. En el conjunto de prueba elige 4 capas, las del modelo verdadero.</p>",
+
+    "<h3>6. Modelo suave (Occam)</h3>",
+    "<p>Como contraste sin elegir el número de capas, se invierte un modelo de 25 capas con techos fijos repartidos en escala logarítmica entre " + i("L_{min}/3") + " y " + i("L_{max}") + ", y se busca el más suave que explica los datos (Constable et al., 1987):</p>",
+    ec("\\min \\ \\|\\partial \\mathbf{m}\\|^2 \\quad \\text{sujeto a} \\quad \\chi^2(\\mathbf{m}) = N, \\qquad \\mathbf{m} = \\ln\\boldsymbol{\\rho}"),
+    "<p>En cada iteración se linealiza y se resuelve " + i("(\\mu\\,\\partial^T\\partial + J^TJ)\\,\\mathbf{m}_{k+1} = J^T(\\hat{\\mathbf{d}} - \\mathbf{F}(\\mathbf{m}_k) + J\\mathbf{m}_k)") + " para 29 valores de " + i("\\mu") + " entre " + i("10^{-6}") + " y " + i("10^{8}") + ": mientras " + i("\\chi^2 > N") + " se toma el que más lo baja, y después el " + i("\\mu") + " más grande que cumple el objetivo, afinado por bisección. En el conjunto de prueba llega a " + i("\\chi^2/N = 1.000") + ". Si no llega, la página lo avisa: el error es mayor del que se supuso o el subsuelo no es 1D.</p>",
+
+    "<h3>7. Equivalencia</h3>",
+    "<p>Una capa delgada y conductora entre dos más resistivas solo influye en la curva por su <b>conductancia longitudinal</b> " + i("S = h/\\rho") + ", y una delgada y resistiva entre dos conductoras por su <b>resistencia transversal</b> " + i("T = h\\rho") + " (Maillet, 1947): duplicar el espesor y la resistividad de la primera, o el espesor y dividir la resistividad de la segunda, deja la curva casi igual. En las pruebas, cambiar la capa intermedia de un modelo H de " + i("(10\\ \\Omega\\text{·m}, 2\\text{ m})") + " a " + i("(5\\ \\Omega\\text{·m}, 1\\text{ m})") + " cambia la curva menos de 2 %, y reducir solo el espesor a la mitad la cambia mucho más.</p>",
+    "<p>Para ver cuánto pueden variar los parámetros se muestrea, con el algoritmo de Metropolis–Hastings (Metropolis et al., 1953; Hastings, 1970), la densidad</p>",
+    ec("p(\\mathbf{m}\\,|\\,\\mathbf{d}) \\propto \\exp\\!\\left(-\\tfrac{1}{2}\\chi^2(\\mathbf{m})\\right) \\quad \\text{dentro de los límites de la sección 5}"),
+    "<p>que equivale a una previa uniforme en " + i("\\ln\\rho") + " y " + i("\\ln h") + " y errores gaussianos en " + i("\\ln\\rho_a") + ". La cadena arranca en el mejor ajuste con propuestas gaussianas cuya covarianza es la linealizada escalada por " + i("2.38^2/M") + " (Gelman et al., 1996); a mitad del calentamiento se reemplaza por la covarianza de las muestras (Haario et al., 2001), se reajusta su escala para una aceptación de alrededor de 25 % y se fija para el muestreo, de modo que la cadena final es un Metropolis–Hastings estándar. Se guarda un modelo de cada 10 pasos y se informan los percentiles 5, 50 y 95 de cada " + i("\\rho") + ", " + i("h") + ", profundidad de base, " + i("S") + " y " + i("T") + ", y la banda de resistividad contra profundidad.</p>",
+    "<p>Se comprobó con una gaussiana bidimensional conocida (media, desviaciones, correlación de 0.8 y percentiles recuperados en menos de 5 %) y con el conjunto de prueba: los valores verdaderos de la capa 1, del semiespacio, la " + i("S") + " de la capa 2 y la " + i("T") + " de la capa 3 caen dentro de sus intervalos del 90 %, y en la capa 3 el intervalo de " + i("T") + " (9100 a 15 300 Ω·m², verdadero 12 000) es mucho más estrecho que el de " + i("\\rho") + " (350 a 85 000 Ω·m): la equivalencia T aparece sola.</p>",
+    "<p>Si un intervalo llega a los límites de búsqueda, el valor lo pone la previa y no los datos. El muestreo explora el entorno del mejor ajuste; un mínimo muy lejano y aislado podría no visitarse.</p>",
+
+    "<h3>8. Interpretación orientativa</h3>",
+    "<p>La resistividad depende sobre todo del agua de los poros, de su salinidad y de la arcilla, así que rangos muy distintos se superponen. Loke (2015), resumiendo a Keller y Frischknecht (1966), Daniels y Alberty (1966) y Telford et al. (1990), da: rocas ígneas y metamórficas de unos 1000 a 10 millones de Ω·m según estén secas o húmedas; rocas sedimentarias de 10 a 10 000 Ω·m, casi siempre menos de 1000; sedimentos no consolidados de 10 a menos de 1000 Ω·m; agua subterránea de 10 a 100 Ω·m y agua de mar de unos 0.2 Ω·m.</p>",
+    "<p>Para un sedimento limpio (sin arcilla) y saturado, la ley de Archie (1942) da</p>",
+    ec("\\rho = \\rho_w\\,\\phi^{-m}"),
+    "<p>con " + i("\\rho_w") + " la resistividad del agua, " + i("\\phi") + " la porosidad y " + i("m") + " cerca de 1.3 en arenas no consolidadas y de 1.8 a 2.0 en areniscas consolidadas. La página calcula esa ventana con " + i("m") + " de 1.3 (a la porosidad máxima) a 2.0 (a la mínima); una capa dentro de la ventana es compatible con un acuífero limpio, una más conductora sugiere arcilla, limo o agua más salina, y una más resistiva sedimento seco, grava gruesa o roca. Si mides la conductividad del agua, " + i("\\rho_w\\,[\\Omega\\text{·m}] = 10\\,000 / CE\\,[\\mu\\text{S/cm}]") + ". La arcilla conduce también por su superficie, y la ley de Archie no la contempla: con arcilla, un acuífero se ve más conductor de lo que diría Archie.</p>",
+
+    "<h3>9. Límites</h3>",
+    "<ul>",
+    "<li>Modelo 1D: capas planas, homogéneas e isótropas de extensión lateral infinita. Contactos inclinados, cuerpos laterales, topografía y heterogeneidades cerca de los electrodos de potencial producen saltos y formas que ningún modelo 1D ajusta. Los residuos y los saltos entre tramos de MN/2 son la primera señal.</li>",
+    "<li>Una capa con anisotropía se ve como una capa isótropa más gruesa con la resistividad media geométrica (pseudoanisotropía): el espesor sale inflado por el coeficiente de anisotropía.</li>",
+    "<li>Supresión: una capa intermedia delgada cuya resistividad está entre las de sus vecinas puede no verse en la curva.</li>",
+    "<li>El semiespacio y las capas profundas solo están restringidos hasta donde llega la sensibilidad, que depende del modelo; la banda de equivalencia muestra dónde los datos dejan de mandar.</li>",
+    "<li>Los ejemplos de la página son sintéticos, generados con el mismo modelo directo y ruido conocido. No se validó contra sondeos de campo publicados con su interpretación: los informes de acceso libre que se encontraron están escaneados y su texto no se pudo leer con la precisión necesaria.</li>",
+    "</ul>",
+
+    "<h3>Referencias</h3>",
+    "<ul class='referencias'>",
+    "<li>Anderson, W. L. (1982). Fast Hankel transforms using related and lagged convolutions. <i>ACM Transactions on Mathematical Software</i>, 8(4), 344–368. " + doi("10.1145/356012.356014") + "</li>",
+    "<li>Archie, G. E. (1942). The electrical resistivity log as an aid in determining some reservoir characteristics. <i>Transactions of the AIME</i>, 146(1), 54–62. " + doi("10.2118/942054-G") + "</li>",
+    "<li>Constable, S. C., Parker, R. L. y Constable, C. G. (1987). Occam's inversion: a practical algorithm for generating smooth models from electromagnetic sounding data. <i>Geophysics</i>, 52(3), 289–300. " + doi("10.1190/1.1442303") + "</li>",
+    "<li>Daniels, F. y Alberty, R. A. (1966). <i>Physical Chemistry</i>. John Wiley and Sons.</li>",
+    "<li>Gelman, A., Roberts, G. O. y Gilks, W. R. (1996). Efficient Metropolis jumping rules. En <i>Bayesian Statistics 5</i>, 599–607. Oxford University Press.</li>",
+    "<li>Ghosh, D. P. (1971). The application of linear filter theory to the direct interpretation of geoelectrical resistivity sounding measurements. <i>Geophysical Prospecting</i>, 19(2), 192–217. " + doi("10.1111/j.1365-2478.1971.tb00593.x") + "</li>",
+    "<li>Haario, H., Saksman, E. y Tamminen, J. (2001). An adaptive Metropolis algorithm. <i>Bernoulli</i>, 7(2), 223–242. " + doi("10.2307/3318737") + "</li>",
+    "<li>Hastings, W. K. (1970). Monte Carlo sampling methods using Markov chains and their applications. <i>Biometrika</i>, 57(1), 97–109. " + doi("10.1093/biomet/57.1.97") + "</li>",
+    "<li>Keller, G. V. y Frischknecht, F. C. (1966). <i>Electrical Methods in Geophysical Prospecting</i>. Pergamon Press, Oxford.</li>",
+    "<li>Key, K. (2012). Is the fast Hankel transform faster than quadrature? <i>Geophysics</i>, 77(3), F21–F30. " + doi("10.1190/geo2011-0237.1") + "</li>",
+    "<li>Koefoed, O. (1979). <i>Geosounding Principles 1: Resistivity Sounding Measurements</i>. Elsevier, Ámsterdam.</li>",
+    "<li>Levenberg, K. (1944). A method for the solution of certain non-linear problems in least squares. <i>Quarterly of Applied Mathematics</i>, 2(2), 164–168. " + doi("10.1090/qam/10666") + "</li>",
+    "<li>Loke, M. H. (2015). <i>Tutorial: 2-D and 3-D electrical imaging surveys</i> (revisión del 11 de mayo de 2015). Geotomo Software, Penang. Sección 1.2, p. 5.</li>",
+    "<li>Maillet, R. (1947). The fundamental equations of electrical prospecting. <i>Geophysics</i>, 12(4), 529–556. " + doi("10.1190/1.1437342") + "</li>",
+    "<li>Marquardt, D. W. (1963). An algorithm for least-squares estimation of nonlinear parameters. <i>Journal of the Society for Industrial and Applied Mathematics</i>, 11(2), 431–441. " + doi("10.1137/0111030") + "</li>",
+    "<li>Metropolis, N., Rosenbluth, A. W., Rosenbluth, M. N., Teller, A. H. y Teller, E. (1953). Equation of state calculations by fast computing machines. <i>The Journal of Chemical Physics</i>, 21(6), 1087–1092. " + doi("10.1063/1.1699114") + "</li>",
+    "<li>Pekeris, C. L. (1940). Direct method of interpretation in resistivity prospecting. <i>Geophysics</i>, 5(1), 31–42. " + doi("10.1190/1.1441791") + "</li>",
+    "<li>Rücker, C., Günther, T. y Wagner, F. M. (2017). pyGIMLi: an open-source library for modelling and inversion in geophysics. <i>Computers &amp; Geosciences</i>, 109, 106–123. " + doi("10.1016/j.cageo.2017.07.011") + "</li>",
+    "<li>Schwarz, G. (1978). Estimating the dimension of a model. <i>The Annals of Statistics</i>, 6(2), 461–464. " + doi("10.1214/aos/1176344136") + "</li>",
+    "<li>Telford, W. M., Geldart, L. P. y Sheriff, R. E. (1990). <i>Applied Geophysics</i>, 2.ª ed. Cambridge University Press.</li>",
+    "<li>Filtros digitales: libdlf, <a href='https://github.com/emsig/libdlf'>github.com/emsig/libdlf</a> (CC BY 4.0).</li>",
+    "</ul>"
+  ].join("\n");
+
+  var hecho = false;
+  function mostrar(cont) {
+    if (hecho && cont.firstChild) return;
+    cont.innerHTML = HTML;
+    hecho = true;
+    if (!root.katex) return;
+    cont.querySelectorAll("[data-tex]").forEach(function (e) { root.katex.render(e.getAttribute("data-tex"), e, { displayMode: true, throwOnError: false }); });
+    cont.querySelectorAll("[data-texi]").forEach(function (e) { root.katex.render(e.getAttribute("data-texi"), e, { displayMode: false, throwOnError: false }); });
+  }
+  root.Metodologia = { mostrar: mostrar, HTML: HTML };
+})(this);

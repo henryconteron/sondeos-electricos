@@ -1,0 +1,273 @@
+<!DOCTYPE html><html lang="es"><head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Interpretación de sondeos eléctricos verticales (SEV) Schlumberger y Wenner: pegas tus resistividades de campo, la página invierte un modelo de capas con su incertidumbre y equivalencia, un modelo suave de Occam y una lectura orientativa de acuíferos y roca. Verificado contra soluciones exactas, cuadratura de alta precisión y pyGIMLi.">
+  <title>Sondeos eléctricos verticales (SEV)</title>
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+  <header class="cabecera">
+    <div class="contenedor cab-fila">
+      <svg class="logo" viewBox="0 0 64 48" aria-hidden="true">
+        <rect class="l-c1" x="0" y="14" width="64" height="9"/>
+        <rect class="l-c2" x="0" y="23" width="64" height="12"/>
+        <rect class="l-c3" x="0" y="35" width="64" height="13"/>
+        <path class="l-falla" d="M8 14 V8 M56 14 V8 M26 14 V10 M38 14 V10" fill="none"/>
+        <path class="l-arco" d="M8 14 C 14 44, 50 44, 56 14" fill="none"/>
+      </svg>
+      <div class="cab-texto">
+        <h1>Sondeos eléctricos verticales</h1>
+        <p class="sub">Pegas las resistividades aparentes de un SEV Schlumberger o Wenner y la página encuentra el modelo de capas que las explica, cuánto se puede confiar en cada capa y qué materiales son compatibles.</p>
+      </div>
+      <details class="menu-informe">
+        <summary>Exportar</summary>
+        <div class="menu">
+          <button id="x-informe" type="button">Informe para imprimir o guardar en PDF</button>
+          <button id="x-curva-png" type="button">Figura de la curva (PNG)</button>
+          <button id="x-curva-svg" type="button">Figura de la curva (SVG)</button>
+          <button id="x-modelo-png" type="button">Figura del modelo (PNG)</button>
+          <button id="x-modelo-svg" type="button">Figura del modelo (SVG)</button>
+          <button id="x-modelo-csv" type="button">Modelo de capas (CSV)</button>
+          <button id="x-ajuste-csv" type="button">Datos y curvas ajustadas (CSV)</button>
+          <button id="x-enlace" type="button">Copiar enlace con los datos</button>
+          <button id="x-borrar" type="button" class="peligro">Volver al ejemplo inicial</button>
+          <p class="menu-nota">Los datos se guardan en este navegador.</p>
+        </div>
+      </details>
+    </div>
+    <div class="contenedor"><p class="nota-estado oculta" id="nota-estado" aria-live="polite"></p></div>
+  </header>
+
+  <nav class="pestanas" role="tablist" aria-label="Secciones">
+    <div class="contenedor">
+      <button role="tab" data-panel="inversion" class="activa" aria-selected="true">Datos e inversión</button>
+      <button role="tab" data-panel="equivalencia" aria-selected="false">Equivalencia</button>
+      <button role="tab" data-panel="interpretacion" aria-selected="false">Interpretación</button>
+      <button role="tab" data-panel="directo" aria-selected="false">Modelo directo</button>
+      <button role="tab" data-panel="metodologia" aria-selected="false">Metodología</button>
+    </div>
+  </nav>
+
+  <main class="contenedor">
+
+    <!-- ================= DATOS E INVERSIÓN ================= -->
+    <section id="inversion" class="panel activo" role="tabpanel">
+      <div class="dos-col">
+        <div class="col-datos">
+          <div class="tarjeta">
+            <div class="tit-tarjeta">
+              <h2>Datos de campo</h2>
+              <label class="campo">Ejemplo
+                <select id="d-ejemplo">
+                  <option value="">Elegir…</option>
+                  <option value="aluvial">Sintético: arcilla, acuífero aluvial y roca</option>
+                  <option value="saprolito">Sintético: suelo, roca meteorizada y roca fresca</option>
+                  <option value="salino">Sintético: duna, agua dulce y agua salada</option>
+                  <option value="wenner">Sintético Wenner: suelo, grava y arcilla</option>
+                </select>
+              </label>
+            </div>
+            <div class="fila">
+              <label class="campo">Arreglo
+                <select id="d-arreglo">
+                  <option value="S">Schlumberger (AB/2, MN/2)</option>
+                  <option value="W">Wenner (a)</option>
+                </select>
+              </label>
+              <label class="campo">Error de cada dato
+                <span class="con-unidad" data-u="%"><input type="number" id="d-error" min="0.5" max="50" step="0.5" value="3"></span>
+              </label>
+            </div>
+            <label class="campo ancho">Pega la tabla (columnas separadas por punto y coma, coma, tabulador o espacios)
+              <textarea id="d-texto" rows="10" spellcheck="false"></textarea>
+            </label>
+            <p class="nota pie" id="d-ayuda">Schlumberger: <code>AB/2;MN/2;rho_a</code> en metros y Ω·m. También vale <code>AB/2;MN/2;V;I</code> (la página calcula ρa = K·V/I) o una cuarta columna con el error en %. Wenner: <code>a;rho_a</code>. Puede llevar encabezado.</p>
+            <div class="acciones">
+              <label class="boton suave" for="d-archivo">Abrir archivo CSV</label>
+              <input type="file" id="d-archivo" accept=".csv,.txt,.tsv,.dat,text/plain,text/csv" class="oculto">
+            </div>
+            <div id="d-avisos"></div>
+            <p class="nota" id="d-resumen"></p>
+          </div>
+
+          <div class="tarjeta">
+            <h2>Inversión</h2>
+            <div class="fila">
+              <label class="campo">Número de capas
+                <select id="i-capas">
+                  <option value="0">Elegir solo (criterio BIC)</option>
+                  <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+                  <option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option>
+                </select>
+              </label>
+              <button class="boton" id="i-invertir" type="button">Invertir</button>
+            </div>
+            <progress id="i-progreso" max="1" value="0" class="oculto"></progress>
+            <p class="nota pie">Toca un punto de la curva para excluirlo o volver a usarlo. La inversión se repite sola.</p>
+            <div id="i-tabla-bic"></div>
+          </div>
+
+          <div class="tarjeta">
+            <div class="tit-tarjeta"><h2>Modelo de capas</h2></div>
+            <div class="tabla"><table id="m-tabla"></table></div>
+            <p class="nota pie" id="m-nota"></p>
+            <div class="acciones">
+              <button class="boton suave" id="m-probar" type="button">Ver la curva de estos valores</button>
+              <button class="boton suave" id="m-ajustar" type="button">Ajustar desde estos valores</button>
+              <button class="boton suave" id="m-agregar" type="button">Agregar capa</button>
+              <button class="boton suave" id="m-quitar" type="button">Quitar la última capa</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-res" id="r-col">
+          <div class="vacio" id="r-vacio"><p>Pega datos o elige un ejemplo para ver la curva y el modelo.</p></div>
+          <div id="r-cont" class="oculto">
+            <div class="cifras" id="r-cifras"></div>
+            <div id="r-avisos"></div>
+            <h3>Curva de campo y ajuste</h3>
+            <div class="grafico-cont" id="g-curva"></div>
+            <div class="grafico-cont" id="g-residuos"></div>
+            <h3>Modelo</h3>
+            <div class="grafico-cont" id="g-modelo"></div>
+            <details class="desplegable">
+              <summary>Incertidumbre linealizada y correlaciones</summary>
+              <p class="nota">Desviación de cada parámetro alrededor del mejor ajuste, suponiendo que el problema es casi lineal ahí. Una correlación cercana a ±1 entre la resistividad y el espesor de una capa es la señal de la equivalencia: los datos solo fijan su cociente (S = h/ρ) o su producto (T = h·ρ). La pestaña Equivalencia lo calcula sin suponer linealidad.</p>
+              <div class="tabla" id="r-correl"></div>
+            </details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= EQUIVALENCIA ================= -->
+    <section id="equivalencia" class="panel" role="tabpanel">
+      <div class="dos-col">
+        <div class="col-datos">
+          <div class="tarjeta">
+            <h2>Equivalencia</h2>
+            <p class="nota">Muchos modelos distintos producen casi la misma curva (el principio de equivalencia; Maillet, 1947). Aquí se muestrean miles de modelos con el mismo número de capas que el ajuste, en proporción a lo bien que explican los datos, para ver qué parámetros están realmente definidos.</p>
+            <div class="fila">
+              <label class="campo">Modelos a muestrear
+                <select id="e-muestras">
+                  <option value="20000">20 000 (rápido)</option>
+                  <option value="60000">60 000</option>
+                  <option value="150000">150 000 (más estable)</option>
+                </select>
+              </label>
+              <button class="boton" id="e-calcular" type="button">Calcular</button>
+            </div>
+            <progress id="e-progreso" max="1" value="0" class="oculto"></progress>
+            <p class="nota pie" id="e-estado">Primero haz la inversión en la pestaña Datos e inversión.</p>
+          </div>
+          <div class="tarjeta oculto" id="e-tarjeta">
+            <h2>Qué tan definida está cada capa</h2>
+            <p class="nota">Intervalo del 90 % (percentiles 5 y 95) de los modelos muestreados.</p>
+            <div class="tabla" id="e-tabla"></div>
+            <p class="nota pie" id="e-nota"></p>
+          </div>
+        </div>
+        <div class="col-res">
+          <div class="vacio" id="e-vacio"><p>Aquí aparecerá la banda de modelos equivalentes.</p></div>
+          <div class="grafico-cont" id="g-equiv"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= INTERPRETACIÓN ================= -->
+    <section id="interpretacion" class="panel" role="tabpanel">
+      <div class="tarjeta">
+        <h2>Interpretación orientativa</h2>
+        <p class="nota">La resistividad no identifica un material por sí sola: una arcilla, una arena con agua salobre y una roca alterada pueden medir lo mismo. Esta lectura combina rangos publicados con la ley de Archie para decir qué es compatible; confírmalo con la geología del sitio o una perforación.</p>
+        <div class="fila">
+          <label class="campo">Resistividad del agua subterránea
+            <span class="con-unidad" data-u="Ω·m"><input type="number" id="t-rhow" min="0.05" step="any" value="25"></span>
+          </label>
+          <label class="campo">o conductividad eléctrica del agua
+            <span class="con-unidad" data-u="µS/cm"><input type="number" id="t-ce" min="1" step="any" placeholder="opcional"></span>
+          </label>
+          <label class="campo">Porosidad mínima
+            <span class="con-unidad" data-u="%"><input type="number" id="t-phimin" min="1" max="60" step="1" value="20"></span>
+          </label>
+          <label class="campo">Porosidad máxima
+            <span class="con-unidad" data-u="%"><input type="number" id="t-phimax" min="1" max="60" step="1" value="40"></span>
+          </label>
+        </div>
+        <p class="nota pie" id="t-ventana"></p>
+        <div class="tabla" id="t-tabla"></div>
+        <div id="t-resumen"></div>
+      </div>
+    </section>
+
+    <!-- ================= MODELO DIRECTO ================= -->
+    <section id="directo" class="panel" role="tabpanel">
+      <div class="dos-col">
+        <div class="col-datos">
+          <div class="tarjeta">
+            <h2>Curva de un modelo</h2>
+            <p class="nota">Escribe un modelo y mira qué curva daría. Sirve para planificar la campaña (qué AB/2 hace falta para ver una capa) o para generar datos de práctica.</p>
+            <label class="campo ancho">Resistividades (Ω·m), de arriba hacia abajo
+              <input type="text" id="f-rho" value="80, 12, 150, 2000">
+            </label>
+            <label class="campo ancho">Espesores (m), uno menos que las resistividades
+              <input type="text" id="f-h" value="2, 6, 25">
+            </label>
+            <div class="fila">
+              <label class="campo">Arreglo
+                <select id="f-arreglo"><option value="S">Schlumberger</option><option value="W">Wenner</option></select>
+              </label>
+              <label class="campo">AB/2 o a mínimo
+                <span class="con-unidad" data-u="m"><input type="number" id="f-smin" value="1" min="0.1" step="any"></span>
+              </label>
+              <label class="campo">AB/2 o a máximo
+                <span class="con-unidad" data-u="m"><input type="number" id="f-smax" value="300" min="1" step="any"></span>
+              </label>
+              <label class="campo">MN/2 / AB/2
+                <select id="f-mn">
+                  <option value="0">Ideal (MN muy pequeño)</option>
+                  <option value="0.05">0.05</option>
+                  <option value="0.1" selected>0.1</option>
+                  <option value="0.2">0.2</option>
+                </select>
+              </label>
+              <label class="campo">Ruido para datos de práctica
+                <span class="con-unidad" data-u="%"><input type="number" id="f-ruido" value="3" min="0" max="30" step="0.5"></span>
+              </label>
+            </div>
+            <div class="acciones">
+              <button class="boton" id="f-calcular" type="button">Calcular la curva</button>
+              <button class="boton suave" id="f-usar" type="button">Usar como datos</button>
+              <button class="boton suave" id="f-csv" type="button">Descargar la curva (CSV)</button>
+            </div>
+            <div id="f-avisos"></div>
+            <div class="tabla" id="f-dz"></div>
+          </div>
+        </div>
+        <div class="col-res">
+          <div class="grafico-cont" id="g-directo"></div>
+          <div class="grafico-cont" id="g-directo-modelo"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= METODOLOGÍA ================= -->
+    <section id="metodologia" class="panel texto" role="tabpanel">
+      <div class="tarjeta" id="metodologia-texto"></div>
+    </section>
+  </main>
+
+  <footer class="contenedor pie-pagina">
+    <p>Código abierto bajo licencia MIT · <a href="https://github.com/henryconteron/sondeos-electricos">Repositorio en GitHub</a> · Ver también la <a href="https://henryconteron.github.io/calculadora-paleosismica/">calculadora paleosísmica</a>, el <a href="https://henryconteron.github.io/escenario-sismico/">escenario sísmico</a> y el <a href="https://henryconteron.github.io/mapa-sismos/">mapa de sismos</a></p>
+    <p>Tierra de capas horizontales, homogéneas e isótropas: un modelo 1D con fines académicos y de anteproyecto. Ninguna inversión reemplaza una perforación.</p>
+  </footer>
+
+  <script src="vendor/katex/katex.min.js"></script>
+  <script src="js/filtro.js"></script>
+  <script src="js/directo.js"></script>
+  <script src="js/inversion.js"></script>
+  <script src="js/datos.js"></script>
+  <script src="js/graficos.js"></script>
+  <script src="js/metodologia.js"></script>
+  <script src="js/app.js"></script>
+</body></html>
