@@ -223,6 +223,7 @@
     var rho = [], h = [];
     $("m-tabla").querySelectorAll("input[data-rho]").forEach(function (x) { rho[+x.dataset.rho] = parseFloat(x.value); });
     $("m-tabla").querySelectorAll("input[data-h]").forEach(function (x) { h[+x.dataset.h] = parseFloat(x.value); });
+    if (!rho.length) { nota("Todavía no hay un modelo: carga los datos y espera a que termine la inversión."); return null; }
     if (rho.some(function (v) { return !(v > 0); }) || h.some(function (v) { return !(v > 0); })) { nota("Revisa la tabla: hay valores vacíos o no positivos."); return null; }
     return { rho: rho, h: h };
   }

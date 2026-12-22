@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "Si usas esta herramienta, cítala con estos datos."
+type: software
+title: "Sondeos eléctricos verticales (SEV)"
+authors:
+  - family-names: Conteron
+    given-names: Henry
+url: "https://henryconteron.github.io/sondeos-electricos/"
+repository-code: "https://github.com/henryconteron/sondeos-electricos"
+license: MIT
+abstract: "Interpretación de sondeos eléctricos verticales (SEV) Schlumberger y Wenner: pegas tus resistividades de campo, la página invierte un modelo de capas con su incertidumbre y equivalencia, un modelo suave de Occam y una lectura orientativa de acuíferos y roca. Verificado contra soluciones exactas, cuadratura de alta precisión y pyGIMLi."
+keywords:
+  - "geofísica"
+  - "sondeo eléctrico vertical"
+  - "resistividad"
+  - "agua subterránea"
