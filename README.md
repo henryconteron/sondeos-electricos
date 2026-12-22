@@ -23,7 +23,7 @@ La pestaña **Metodología** tiene las ecuaciones, la verificación y las refere
 node tests/pruebas.js
 ```
 
-131 pruebas, entre ellas:
+138 pruebas, entre ellas:
 
 - Solución exacta de dos capas por imágenes, con contrastes k de −0.99 a 0.99: diferencia máxima 1.8 × 10⁻¹² (Schlumberger ideal), 2.8 × 10⁻⁷ (Wenner) y 4.4 × 10⁻⁷ (Schlumberger con MN finito).
 - Seis modelos de 3 a 5 capas integrados con mpmath a 25 cifras sin filtros digitales: 1.4 × 10⁻¹¹ (Schlumberger) y 5 × 10⁻⁶ (Wenner, en el modelo de contraste extremo).

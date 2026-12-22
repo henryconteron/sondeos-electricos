@@ -33,8 +33,11 @@
   var UNIDADES = {
     V: [[/^(v|volts?|voltios?)$/, 1, "V"], [/^(mv|milivolts?|milivoltios?)$/, 1e-3, "mV"], [/^([uµμ]v|microvolts?|microvoltios?)$/, 1e-6, "µV"]],
     I: [[/^(a|amps?|amperes?|amperios?)$/, 1, "A"], [/^(ma|mamps?|miliamps?|miliamperes?|miliamperios?)$/, 1e-3, "mA"], [/^([uµμ]a|microamps?|microamperios?)$/, 1e-6, "µA"]],
+    L: [[/^(m|metros?|mts?)$/, 1, "m"], [/^(ft|feet|foot|pies?|')$/, 0.3048, "ft"], [/^(cm|centimetros?)$/, 0.01, "cm"], [/^(km|kilometros?)$/, 1000, "km"]],
     R: [[/^(ω|ohms?|ohmios?)$/, 1, "Ω"], [/^(mω|mohms?|miliohms?|miliohmios?)$/, 1e-3, "mΩ"], [/^(kω|kohms?|kiloohms?|kiloohmios?)$/, 1e3, "kΩ"]]
   };
+  /* Para las distancias la unidad solo vale entre paréntesis: «a» o «m» sueltas son nombres de columna. */
+  function entreParentesis(t) { var m = /[(\[]([^)\]]*)[)\]]/.exec(String(t)); return m ? m[1] : ""; }
   function unidadDe(encabezado, tipo) {
     var m = /[(\[]([^)\]]*)[)\]]/.exec(String(encabezado)), t = (m ? m[1] : String(encabezado)).trim();
     if (!m && /^v$/i.test(t)) return null;                  // «V» sola es el nombre de la columna, no la unidad
@@ -42,6 +45,15 @@
     t = t.toLowerCase().replace(/\s+/g, "");
     for (var k = 0; k < UNIDADES[tipo].length; k++) if (UNIDADES[tipo][k][0].test(t)) return { factor: UNIDADES[tipo][k][1], nombre: UNIDADES[tipo][k][2] };
     return null;
+  }
+
+  /* «1.200» puede ser mil doscientos o 1,2. Se avisa solo si leerlo como 1,2 rompe la serie (menos de 1/50 del
+     valor anterior o siguiente) y como 1200 encaja (dentro de un factor 10). */
+  function pareceMiles(celda, vecinos) {
+    var t = String(celda === undefined ? "" : celda).trim();
+    if (!/^[1-9]\d{0,2}[.,]\d{3}$/.test(t)) return false;
+    var v = numero(t);
+    return vecinos.some(function (x) { return x > 0 && v < x / 50 && v * 1000 >= x / 10 && v * 1000 <= x * 10; });
   }
 
   /* texto: CSV o tabla pegada. arreglo: "S" o "W". errDefecto: error relativo en % para filas sin error.
@@ -87,11 +99,24 @@
       else if (!tieneRho) avisos.push("V e I no dicen sus unidades: se supone que son coherentes (mV y mA, o V y A). Para asegurarlo, escribe «V (mV)» e «I (mA)» en el encabezado.");
       if (falta && !tieneRho) { avisos.push(falta); return out; }
     }
+    // Distancias en pies, centímetros o kilómetros si el encabezado lo dice: «AB/2 (ft)». El modelo trabaja en metros.
+    var uS = cabecera ? unidadDe(entreParentesis(primera[distancia]), "L") : null, fS = uS ? uS.factor : 1;
+    var colB = arreglo === "W" ? undefined : (cols.b !== undefined ? cols.b : cols.mn), uB = cabecera && colB !== undefined ? unidadDe(entreParentesis(primera[colB]), "L") : null;
+    var fB = uB ? uB.factor : fS;
+    if (fS !== 1 || fB !== 1) avisos.push("Las distancias están en " + (uS ? uS.nombre : uB.nombre) + (uS && uB && uS.nombre !== uB.nombre ? " y " + uB.nombre : "") + ": se convirtieron a metros.");
+    [distancia, cols.obs].forEach(function (k) {
+      if (k === undefined) return;
+      var celdas = lineas.map(function (l) { return partir(l)[k]; }), val = celdas.map(numero);
+      celdas.forEach(function (c, i) {
+        if (pareceMiles(c, [val[i - 1], val[i + 1]])) avisos.push("Fila " + (i + 1) + ": «" + c + "» se leyó como " + val[i] + ". Si es " + Math.round(val[i] * 1000) + ", escríbelo sin separador de miles.");
+      });
+    });
     var sinMN = 0, descartadas = 0;
     lineas.forEach(function (l, k) {
       var c = partir(l), s = numero(c[distancia]);
+      s *= fS;
       if (arreglo !== "W" && cols.s === undefined && cols.ab !== undefined) s = s / 2;
-      var b = arreglo === "W" ? 0 : (cols.b !== undefined ? numero(c[cols.b]) : (cols.mn !== undefined ? numero(c[cols.mn]) / 2 : NaN));
+      var b = arreglo === "W" ? 0 : (cols.b !== undefined ? numero(c[cols.b]) : (cols.mn !== undefined ? numero(c[cols.mn]) / 2 : NaN)) * fB;
       if (!(s > 0)) { descartadas++; return; }
       var med = arreglo === "W" ? { arreglo: "W", s: s } : { arreglo: "S", s: s, b: b > 0 ? b : 0 };
       if (arreglo !== "W" && !(b > 0)) sinMN++;

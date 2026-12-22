@@ -82,7 +82,7 @@
             <label class="campo ancho">Pega la tabla (columnas separadas por punto y coma, coma, tabulador o espacios)
               <textarea id="d-texto" rows="10" spellcheck="false"></textarea>
             </label>
-            <p class="nota pie" id="d-ayuda">Schlumberger: <code>AB/2;MN/2;rho_a</code> en metros y Ω·m. También vale <code>AB/2;MN/2;V;I</code> (la página calcula ρa = K·V/I; pon las unidades en el encabezado, <code>V (mV);I (mA)</code>, y las convierte) o una cuarta columna con el error en %. Wenner: <code>a;rho_a</code>. Puede llevar encabezado.</p>
+            <p class="nota pie" id="d-ayuda">Schlumberger: <code>AB/2;MN/2;rho_a</code> en metros y Ω·m. También vale <code>AB/2;MN/2;V;I</code> (la página calcula ρa = K·V/I; pon las unidades en el encabezado, <code>V (mV);I (mA)</code>, y las convierte; las distancias también valen en pies, <code>AB/2 (ft)</code>) o una cuarta columna con el error en %. Wenner: <code>a;rho_a</code>. Puede llevar encabezado.</p>
             <div class="acciones">
               <label class="boton suave" for="d-archivo">Abrir archivo CSV</label>
               <input type="file" id="d-archivo" accept=".csv,.txt,.tsv,.dat,text/plain,text/csv" class="oculto">

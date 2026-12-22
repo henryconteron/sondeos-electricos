@@ -196,6 +196,14 @@ seccion = "datos";
     d = f(c, "10;1;100;200"); ok(d.obs.length === 0 && d.avisos.some(function (t) { return /unidad/.test(t); }), "«" + c + "»: falta una unidad, no calcula");
   });
   d = f("AB/2;MN/2;rho_a;V (mV);I", "10;1;77;100;200"); ok(d.obs[0] === 77, "con rho_a en la tabla no hacen falta las unidades de V e I");
+  // distancias en pies y separadores de miles
+  d = f("AB/2 (ft);MN/2 (ft);rho_a", "100;10;50"); ok(rel(d.medidas[0].s, 30.48) < 1e-12 && rel(d.medidas[0].b, 3.048) < 1e-12 && d.avisos.some(function (t) { return /convirtieron a metros/.test(t); }), "pies a metros, con aviso");
+  d = f("AB/2 (ft);MN/2;rho_a", "100;10;50"); ok(rel(d.medidas[0].b, 3.048) < 1e-12, "si MN/2 no dice unidad usa la de AB/2");
+  d = f("AB (m);MN (m);rho_a", "200;20;50"); ok(d.medidas[0].s === 100 && d.medidas[0].b === 10 && !d.avisos.some(function (t) { return /metros/.test(t); }), "en metros no cambia nada");
+  d = f("a (ft);V (mV);I (mA)", "10;100;200", "W"); ok(rel(d.obs[0], D.factorWenner(3.048) * 0.5) < 1e-12, "Wenner en pies: K con metros");
+  d = f("AB/2;MN/2;rho_a", "500;10;40\n1.200;50;42"); ok(d.avisos.some(function (t) { return /1\.200/.test(t) && /1200/.test(t); }), "avisa de 1.200 después de 500");
+  d = f("AB/2;MN/2;rho_a", "1;0,2;980\n1,5;0,2;1.150\n2;0,2;1.310"); ok(d.avisos.filter(function (t) { return /separador de miles/.test(t); }).length === 1, "avisa en la resistividad");
+  d = f("AB/2;MN/2;rho_a", "1.000;0.250;123.456\n1.500;0.250;98.765\n2.000;0.250;80.123"); ok(!d.avisos.some(function (t) { return /miles/.test(t); }), "tres decimales normales no dan aviso");
   var e = X.ejemplo("aluvial"), txt = X.aTexto(e), d2 = X.leer(txt, "S", 3);
   ok(d2.medidas.length === e.medidas.length && Math.abs(d2.obs[5] - e.obs[5]) < 1e-9, "ida y vuelta por texto");
 })();
