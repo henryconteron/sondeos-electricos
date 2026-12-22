@@ -2,13 +2,17 @@
 (function (root) {
   "use strict";
   var D = (typeof module !== "undefined" && module.exports) ? require("./directo.js") : root.Directo;
+  var N = (typeof module !== "undefined" && module.exports) ? require("../vendor/nucleo/nucleo.js") : root.Nucleo;
 
-  function numero(t) {
-    if (t === undefined || t === null) return NaN;
-    t = String(t).trim().replace(/\s/g, "");
-    if (!t) return NaN;
-    if (/^-?\d+,\d+$/.test(t)) t = t.replace(",", ".");        // coma decimal
-    return Number(t);
+  function numero(t) { return N.numero(String(t === undefined || t === null ? "" : t).replace(/\s/g, "")); }
+
+  /* Lista escrita a mano: «80, 12, 150», «80 12 150», «80,5; 12,3» u «80,5 12,3». La coma es decimal si otro signo separa.
+     Si se mezclan los dos usos («80,5, 12,3») no se adivina: da NaN. */
+  function listaNumeros(texto) {
+    var t = String(texto || "").trim();
+    if (!/[;\n]/.test(t) && /,\s/.test(t) && /\d,\d/.test(t)) return [NaN];
+    var sep = /[;\n]/.test(t) ? /[;\n]+/ : /,\s|,$/.test(t) || !/\s/.test(t) ? /\s*,\s*|\s+/ : /\s+/;
+    return t.split(sep).filter(function (x) { return x.trim(); }).map(numero);
   }
 
   /* Columnas reconocidas por su encabezado (sin distinguir mayúsculas ni tildes). */
@@ -217,6 +221,6 @@
   }
 
   var X = { leer: leer, aTexto: aTexto, segmentos: segmentos, ejemplo: ejemplo, EJEMPLOS: EJEMPLOS, distanciasCampo: distanciasCampo,
-    RANGOS: RANGOS, archie: archie, ventanaAcuifero: ventanaAcuifero, interpretarCapa: interpretarCapa, numero: numero };
+    RANGOS: RANGOS, archie: archie, ventanaAcuifero: ventanaAcuifero, interpretarCapa: interpretarCapa, numero: numero, listaNumeros: listaNumeros };
   if (typeof module !== "undefined" && module.exports) module.exports = X; else root.Datos = X;
 })(this);

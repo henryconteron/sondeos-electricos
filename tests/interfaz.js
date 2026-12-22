@@ -16,7 +16,7 @@ const w = dom.window;
 w.Worker = undefined; w.print = () => { w.__impreso = true; };
 w.URL.createObjectURL = () => "blob:x"; w.URL.revokeObjectURL = () => {};
 w.HTMLElement.prototype.click = function(){};
-["vendor/katex/katex.min.js","js/filtro.js","js/directo.js","js/inversion.js","js/datos.js","js/graficos.js","js/metodologia.js","js/app.js"].forEach(f => {
+["vendor/katex/katex.min.js","vendor/nucleo/nucleo.js","js/filtro.js","js/directo.js","js/inversion.js","js/datos.js","js/graficos.js","js/metodologia.js","js/app.js"].forEach(f => {
   try { w.eval(fs.readFileSync(path.join(dir, f), "utf8")); } catch (e) { errores.push(f + ": " + e.stack); }
 });
 const $ = id => w.document.getElementById(id);

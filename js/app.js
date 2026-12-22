@@ -2,12 +2,12 @@
 (function () {
   "use strict";
   var D = window.Directo, I = window.Inversion, X = window.Datos, G = window.Graficos;
+  var N = window.Nucleo, esc = N.esc, descargar = N.descargar, codificar = N.codificar, decodificar = N.decodificar;
   var CLAVE = "sondeos-electricos-v1";
 
   // ---------------------------------------------------------------- utilidades
   function $(id) { return document.getElementById(id); }
-  function num(id) { var v = parseFloat(String($(id).value).replace(",", ".")); return isFinite(v) ? v : NaN; }
-  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function num(id) { return N.numero($(id).value); }
   function sig(v, n) {
     if (v === null || v === undefined || !isFinite(v)) return "—";
     var a = Math.abs(v);
@@ -19,11 +19,6 @@
     var n = $("nota-estado");
     n.textContent = txt; n.classList.toggle("oculta", !txt);
     if (txt) setTimeout(function () { if (n.textContent === txt) { n.textContent = ""; n.classList.add("oculta"); } }, 4500);
-  }
-  function descargar(nombre, contenido, tipo) {
-    var b = contenido instanceof Blob ? contenido : new Blob([contenido], { type: tipo || "text/plain" }), a = document.createElement("a");
-    a.href = URL.createObjectURL(b); a.download = nombre; document.body.appendChild(a); a.click();
-    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
   function avisos(cont, lista) { $(cont).innerHTML = (lista || []).map(function (t) { return "<p class='aviso'>" + esc(t) + "</p>"; }).join(""); }
 
@@ -340,13 +335,12 @@
   $("t-ce").addEventListener("change", interpretar);
 
   // ---------------------------------------------------------------- modelo directo
-  function listaNumeros(t) { return String(t).split(/[;,\s]+/).filter(Boolean).map(function (x) { return parseFloat(x); }); }
   var directo = null;
   function calcularDirecto() {
-    var rho = listaNumeros($("f-rho").value), h = listaNumeros($("f-h").value), av = [];
-    if (!rho.length || rho.some(function (v) { return !(v > 0); })) av.push("Las resistividades deben ser números positivos.");
-    if (h.length !== rho.length - 1) av.push("Debe haber un espesor menos que resistividades (la última capa no tiene espesor).");
-    if (h.some(function (v) { return !(v > 0); })) av.push("Los espesores deben ser positivos.");
+    var rho = X.listaNumeros($("f-rho").value), h = X.listaNumeros($("f-h").value), av = [];
+    if (!rho.length || rho.some(function (v) { return !(v > 0); })) av.push("Las resistividades deben ser números positivos. Con coma decimal, sepáralas con punto y coma: 80,5; 12.");
+    if (h.length !== rho.length - 1) av.push("Debe haber un espesor menos que resistividades (la última capa no tiene espesor): leí " + rho.length + " resistividades y " + h.length + " espesores. Si un solo valor lleva decimales, escríbelo con punto: 2.5.");
+    if (h.some(function (v) { return !(v > 0); })) av.push("Los espesores deben ser números positivos. Con coma decimal, sepáralos con punto y coma: 2,5; 6.");
     var smin = num("f-smin"), smax = num("f-smax");
     if (!(smin > 0 && smax > smin)) av.push("Revisa el rango de distancias.");
     avisos("f-avisos", av);
@@ -414,8 +408,6 @@
     $("metodologia-texto").innerHTML = "";
     setTimeout(function () { window.print(); document.body.classList.remove("informe"); }, 100);
   });
-  function codificar(o) { return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
-  function decodificar(t) { t = t.replace(/-/g, "+").replace(/_/g, "/"); while (t.length % 4) t += "="; return JSON.parse(decodeURIComponent(escape(atob(t)))); }
   $("x-enlace").addEventListener("click", function () {
     var url = location.origin + location.pathname + "#d=" + codificar({ a: estado.arreglo, e: estado.error, t: estado.texto, x: estado.excluidos, n: estado.capas });
     var hecho = function () { nota("Enlace copiado."); };

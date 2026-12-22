@@ -229,5 +229,10 @@ Object.keys(X.EJEMPLOS).forEach(function (k) {
   cerca(r.rho[n - 1], e.verdadero.rho[n - 1], 0.25, k + ": semiespacio");
 });
 
+seccion = "listas escritas a mano";
+[["80, 12, 150", [80, 12, 150]], ["80 12 150", [80, 12, 150]], ["80,12,150", [80, 12, 150]], ["80;12", [80, 12]], ["80,5; 12,3", [80.5, 12.3]], ["80,5 12,3", [80.5, 12.3]], ["80.5, 12.3", [80.5, 12.3]], ["", []]]
+  .forEach(function (c) { ok(JSON.stringify(X.listaNumeros(c[0])) === JSON.stringify(c[1]), "«" + c[0] + "»: " + X.listaNumeros(c[0])); });
+["80,5, 12,3", "80; 12x", "80; 1.200,5"].forEach(function (t) { ok(X.listaNumeros(t).some(isNaN), "«" + t + "» no se adivina"); });
+
 console.log("\n" + (total - fallas) + " de " + total + " pruebas pasaron." + (fallas ? " " + fallas + " fallaron." : ""));
 process.exit(fallas ? 1 : 0);

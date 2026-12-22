@@ -47,6 +47,7 @@ js/graficos.js          gráficos SVG
 js/metodologia.js       pestaña de metodología
 js/trabajador.js        cálculo en segundo plano
 vendor/katex/           KaTeX para las ecuaciones (MIT)
+vendor/nucleo/          geo-nucleo, funciones comunes con mis otras herramientas (MIT; no se edita aquí)
 tests/                  pruebas
 ```
 
