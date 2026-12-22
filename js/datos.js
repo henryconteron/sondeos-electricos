@@ -28,6 +28,22 @@
     return String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\(.*?\)|\[.*?\]/g, "").replace(/\s+/g, "").trim();
   }
 
+  /* Unidad escrita en el encabezado de V, I o R: "V (mV)", "I [A]", "mA", "R (mΩ)".
+     Devuelve {factor, nombre} respecto de V, A u Ω, o null si el encabezado no la dice. */
+  var UNIDADES = {
+    V: [[/^(v|volts?|voltios?)$/, 1, "V"], [/^(mv|milivolts?|milivoltios?)$/, 1e-3, "mV"], [/^([uµμ]v|microvolts?|microvoltios?)$/, 1e-6, "µV"]],
+    I: [[/^(a|amps?|amperes?|amperios?)$/, 1, "A"], [/^(ma|mamps?|miliamps?|miliamperes?|miliamperios?)$/, 1e-3, "mA"], [/^([uµμ]a|microamps?|microamperios?)$/, 1e-6, "µA"]],
+    R: [[/^(ω|ohms?|ohmios?)$/, 1, "Ω"], [/^(mω|mohms?|miliohms?|miliohmios?)$/, 1e-3, "mΩ"], [/^(kω|kohms?|kiloohms?|kiloohmios?)$/, 1e3, "kΩ"]]
+  };
+  function unidadDe(encabezado, tipo) {
+    var m = /[(\[]([^)\]]*)[)\]]/.exec(String(encabezado)), t = (m ? m[1] : String(encabezado)).trim();
+    if (!m && /^v$/i.test(t)) return null;                  // «V» sola es el nombre de la columna, no la unidad
+    if (/^M(\u03a9|\u2126|ohm)/.test(t)) return { factor: 1e6, nombre: "MΩ" };
+    t = t.toLowerCase().replace(/\s+/g, "");
+    for (var k = 0; k < UNIDADES[tipo].length; k++) if (UNIDADES[tipo][k][0].test(t)) return { factor: UNIDADES[tipo][k][1], nombre: UNIDADES[tipo][k][2] };
+    return null;
+  }
+
   /* texto: CSV o tabla pegada. arreglo: "S" o "W". errDefecto: error relativo en % para filas sin error.
      Devuelve {medidas, obs, err, usar, avisos, columnas}. */
   function leer(texto, arreglo, errDefecto) {
@@ -59,6 +75,18 @@
     if (distancia === undefined) { avisos.push(arreglo === "W" ? "Falta la columna de la separación a." : "Falta la columna AB/2."); return out; }
     var tieneRho = cols.obs !== undefined, tieneVI = cols.V !== undefined && cols.I !== undefined, tieneR = cols.R !== undefined;
     if (!tieneRho && !tieneVI && !tieneR) { avisos.push("Falta la resistividad aparente, o V e I, o R = V/I."); return out; }
+    // V/I en ohmios: se convierte con las unidades del encabezado. Con una sola de las dos no se sabe la escala.
+    var factorR = 1, falta = null;
+    if (tieneR) { var uR = unidadDe(primera[cols.R], "R"); if (uR) factorR = uR.factor; }
+    else if (tieneVI) {
+      var uV = unidadDe(primera[cols.V], "V"), uI = unidadDe(primera[cols.I], "I");
+      if (uV && uI) {
+        factorR = uV.factor / uI.factor;
+        if (Math.abs(factorR - 1) > 1e-9 && !tieneRho) avisos.push("V está en " + uV.nombre + " e I en " + uI.nombre + ": se convirtieron para calcular ρa = K·V/I.");
+      } else if (uV || uI) falta = "El encabezado dice la unidad de " + (uV ? "V (" + uV.nombre + ") pero no la de I" : "I (" + uI.nombre + ") pero no la de V") + ". Escribe las dos, por ejemplo «V (mV)» e «I (mA)».";
+      else if (!tieneRho) avisos.push("V e I no dicen sus unidades: se supone que son coherentes (mV y mA, o V y A). Para asegurarlo, escribe «V (mV)» e «I (mA)» en el encabezado.");
+      if (falta && !tieneRho) { avisos.push(falta); return out; }
+    }
     var sinMN = 0, descartadas = 0;
     lineas.forEach(function (l, k) {
       var c = partir(l), s = numero(c[distancia]);
@@ -72,6 +100,7 @@
       if (tieneRho) rho = numero(c[cols.obs]);
       if (!(rho > 0)) {
         var R = tieneR ? numero(c[cols.R]) : (tieneVI ? numero(c[cols.V]) / numero(c[cols.I]) : NaN);
+        R = falta ? NaN : R * factorR;
         var K = arreglo === "W" ? D.factorWenner(s) : (b > 0 ? D.factorSchlumberger(s, b) : NaN);
         if (!(K > 0) && R > 0) { avisos.push("Fila " + (k + 1) + ": para calcular rho_a desde V e I hace falta MN/2."); return; }
         rho = K * R;

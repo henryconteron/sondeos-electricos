@@ -6,7 +6,7 @@ Página: https://henryconteron.github.io/sondeos-electricos/
 
 ## Qué hace
 
-- Lee tablas pegadas o archivos CSV: `AB/2;MN/2;rho_a`, `AB/2;MN/2;V;I` (calcula ρa = K·V/I), Wenner `a;rho_a`, con error por fila opcional. Acepta coma decimal y encabezados.
+- Lee tablas pegadas o archivos CSV: `AB/2;MN/2;rho_a`, `AB/2;MN/2;V;I` (calcula ρa = K·V/I y convierte V, mV, µV, A, mA y µA según el encabezado), Wenner `a;rho_a`, con error por fila opcional. Acepta coma decimal y encabezados.
 - Modelo directo exacto con MN finito: cada lectura se calcula con las cuatro distancias reales, así que los saltos entre tramos de MN/2 que se deben a la geometría quedan explicados.
 - Inversión por capas (Levenberg–Marquardt con arranques múltiples), con el número de capas elegido por BIC o fijado a mano, incertidumbre linealizada y correlaciones.
 - Modelo suave de Occam (Constable et al., 1987) como contraste.
@@ -23,7 +23,7 @@ La pestaña **Metodología** tiene las ecuaciones, la verificación y las refere
 node tests/pruebas.js
 ```
 
-114 pruebas, entre ellas:
+131 pruebas, entre ellas:
 
 - Solución exacta de dos capas por imágenes, con contrastes k de −0.99 a 0.99: diferencia máxima 1.8 × 10⁻¹² (Schlumberger ideal), 2.8 × 10⁻⁷ (Wenner) y 4.4 × 10⁻⁷ (Schlumberger con MN finito).
 - Seis modelos de 3 a 5 capas integrados con mpmath a 25 cifras sin filtros digitales: 1.4 × 10⁻¹¹ (Schlumberger) y 5 × 10⁻⁶ (Wenner, en el modelo de contraste extremo).

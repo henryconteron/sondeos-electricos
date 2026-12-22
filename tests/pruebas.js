@@ -182,6 +182,20 @@ seccion = "datos";
   ok(d.medidas[0].s === 1, "ordena por AB/2");
   d = X.leer("2;3;100", "S", 3);
   ok(d.medidas.length === 0 && d.avisos.length, "rechaza MN/2 ≥ AB/2");
+  // unidades de V, I y R escritas en el encabezado
+  var K10 = D.factorSchlumberger(10, 1), f = function (cab, fila, arr) { return X.leer(cab + "\n" + fila, arr || "S", 3); };
+  [["AB/2;MN/2;V (mV);I (mA)", "10;1;100;200"], ["AB/2;MN/2;V (mV);I (A)", "10;1;100;0,2"], ["AB/2;MN/2;V (V);I (mA)", "10;1;0,1;200"], ["AB/2;MN/2;V [V];I [A]", "10;1;0,1;0,2"],
+   ["AB/2;MN/2;mV;mA", "10;1;100;200"], ["AB/2;MN/2;mV;I (A)", "10;1;100;0,2"], ["AB/2;MN/2;ΔV (µV);I (mA)", "10;1;100000;200"], ["AB/2;MN/2;R (mΩ)", "10;1;500"], ["AB/2;MN/2;R (ohm)", "10;1;0,5"]].forEach(function (q) {
+    d = f(q[0], q[1]); ok(d.obs.length === 1 && rel(d.obs[0], K10 * 0.5) < 1e-12, "unidades «" + q[0] + "»: " + d.obs[0]);
+  });
+  d = f("a;V (mV);I (A)", "10;100;0,2", "W"); cerca(d.obs[0], D.factorWenner(10) * 0.5, 1e-12, "Wenner con mV y A");
+  d = f("AB/2;MN/2;V (mV);I (A)", "10;1;100;0,2"); ok(d.avisos.some(function (t) { return /mV/.test(t) && /convirti/.test(t); }), "avisa que convirtió mV y A");
+  d = f("AB/2;MN/2;V (mV);I (mA)", "10;1;100;200"); ok(!d.avisos.some(function (t) { return /unidad|convirti/.test(t); }), "mV y mA no necesitan aviso");
+  d = f("AB/2;MN/2;V;I", "10;1;100;200"); ok(d.obs.length === 1 && d.avisos.some(function (t) { return /unidades/.test(t); }), "sin unidades: calcula y dice qué supuso");
+  ["AB/2;MN/2;V (mV);I", "AB/2;MN/2;V;I (A)", "AB/2;MN/2;V;mA"].forEach(function (c) {
+    d = f(c, "10;1;100;200"); ok(d.obs.length === 0 && d.avisos.some(function (t) { return /unidad/.test(t); }), "«" + c + "»: falta una unidad, no calcula");
+  });
+  d = f("AB/2;MN/2;rho_a;V (mV);I", "10;1;77;100;200"); ok(d.obs[0] === 77, "con rho_a en la tabla no hacen falta las unidades de V e I");
   var e = X.ejemplo("aluvial"), txt = X.aTexto(e), d2 = X.leer(txt, "S", 3);
   ok(d2.medidas.length === e.medidas.length && Math.abs(d2.obs[5] - e.obs[5]) < 1e-9, "ida y vuelta por texto");
 })();
