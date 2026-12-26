@@ -23,36 +23,36 @@
   function avisos(cont, lista) { $(cont).innerHTML = (lista || []).map(function (t) { return "<p class='aviso'>" + esc(t) + "</p>"; }).join(""); }
 
   // ---------------------------------------------------------------- estado
-  var estado = { arreglo: "S", error: 3, texto: "", excluidos: [], capas: 0, rhow: 25, phimin: 20, phimax: 40,
+  var estado = { arreglo: "S", error: 3, texto: "", excluidos: [], capas: 0, rhow: 25, phimin: 20, phimax: 40, agua: false, ej: "", plan: null,
     datos: null, res: null, modelo: null, prueba: null, eq: null };
   function guardar() {
     try {
-      localStorage.setItem(CLAVE, JSON.stringify({ arreglo: estado.arreglo, error: estado.error, texto: estado.texto, excluidos: estado.excluidos,
+      localStorage.setItem(CLAVE, JSON.stringify({ arreglo: estado.arreglo, error: estado.error, texto: estado.texto, excluidos: estado.excluidos, v: 2, agua: estado.agua, ej: estado.ej, plan: estado.plan,
         capas: estado.capas, rhow: estado.rhow, phimin: estado.phimin, phimax: estado.phimax }));
     } catch (e) { /* sin almacenamiento */ }
   }
   function cargarEjemplo(clave) {
     var e = X.ejemplo(clave);
-    estado.arreglo = e.arreglo; estado.texto = X.aTexto(e); estado.excluidos = [];
+    estado.arreglo = e.arreglo; estado.texto = X.aTexto(e); estado.excluidos = []; estado.ej = clave;
     estado.error = e.arreglo === "W" ? 2.5 : 3;
     volcarFormulario();
   }
   function volcarFormulario() {
     $("d-arreglo").value = estado.arreglo; $("d-error").value = estado.error; $("d-texto").value = estado.texto;
-    $("i-capas").value = String(estado.capas); $("t-rhow").value = estado.rhow; $("t-phimin").value = estado.phimin; $("t-phimax").value = estado.phimax;
+    $("d-ejemplo").value = estado.ej; $("i-capas").value = String(estado.capas); $("t-rhow").value = estado.rhow; $("t-phimin").value = estado.phimin; $("t-phimax").value = estado.phimax;
   }
 
   // ---------------------------------------------------------------- pestañas
-  function abrir(panel) {
+  function abrir(panel, sinPaso) {
     document.querySelectorAll(".pestanas button").forEach(function (x) {
       var activo = x.dataset.panel === panel;
       x.classList.toggle("activa", activo); x.setAttribute("aria-selected", activo ? "true" : "false");
     });
     document.querySelectorAll(".panel").forEach(function (x) { x.classList.toggle("activo", x.id === panel); });
-    if (history.replaceState && !/^#d=/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search + "#" + panel);
+    Marco.detalle(panel, sinPaso);
     if (panel === "metodologia") window.Metodologia.mostrar($("metodologia-texto"));
     if (panel === "interpretacion") interpretar();
-    if (panel === "directo" && !$("g-directo").firstChild) calcularDirecto();
+    if (panel === "directo") { ponerPlan(); if ($("f-rho").value) calcularDirecto(); }
   }
   document.querySelectorAll(".pestanas button").forEach(function (b) { b.addEventListener("click", function () { abrir(b.dataset.panel); }); });
 
@@ -86,9 +86,9 @@
   function leerDatos() {
     estado.arreglo = $("d-arreglo").value; estado.error = num("d-error") > 0 ? num("d-error") : 3;
     var nuevoTexto = $("d-texto").value;
-    if (nuevoTexto !== estado.texto) estado.excluidos = [];
+    if (nuevoTexto !== estado.texto) { estado.excluidos = []; estado.ej = ""; }
     estado.texto = nuevoTexto;
-    var d = X.leer(estado.texto, estado.arreglo, estado.error);
+    var d = estado.texto.trim() ? X.leer(estado.texto, estado.arreglo, estado.error) : { medidas: [], obs: [], err: [], usar: [], avisos: [] };
     d.usar = d.usar.map(function (_, i) { return estado.excluidos.indexOf(i) < 0; });
     estado.datos = d;
     avisos("d-avisos", d.avisos);
@@ -103,13 +103,13 @@
   }
 
   // ---------------------------------------------------------------- inversión
-  var temporizador = null;
+  var temporizador = null, error = "";
   function programarInversion(retardo) { clearTimeout(temporizador); temporizador = setTimeout(invertir, retardo === undefined ? 400 : retardo); }
   function invertir() {
     var d = leerDatos();
-    if (d.usar.filter(Boolean).length < 3) { dibujar(); return; }
+    if (d.usar.filter(Boolean).length < 3) { if (pendiente && trabajador) { trabajador.terminate(); trabajador = null; } pendiente = null; $("i-progreso").classList.add("oculto"); $("i-invertir").disabled = false; estado.res = estado.modelo = estado.prueba = estado.eq = null; error = ""; dibujar(); interpretar(); Marco.refrescar(); return; }
     estado.capas = +$("i-capas").value; guardar();
-    $("i-progreso").classList.remove("oculto"); $("i-progreso").value = 0; $("i-invertir").disabled = true;
+    $("i-progreso").classList.remove("oculto"); $("i-progreso").value = 0; $("i-invertir").disabled = true; error = ""; Marco.refrescar();
     calcular({ tipo: "invertir", datos: datosParaInvertir(), n: estado.capas, nMax: 6 },
       function (f) { $("i-progreso").value = f; },
       function (r) {
@@ -117,9 +117,9 @@
         estado.res = r; estado.modelo = { rho: r.capas.rho.slice(), h: r.capas.h.slice() }; estado.prueba = null; estado.eq = null;
         $("e-tarjeta").classList.add("oculto"); $("g-equiv").innerHTML = ""; $("e-vacio").classList.remove("oculto");
         $("e-estado").textContent = "Listo para muestrear el modelo de " + r.capas.n + (r.capas.n === 1 ? " capa." : " capas.");
-        dibujar(); interpretar();
+        dibujar(); interpretar(); Marco.refrescar();
       },
-      function (err) { $("i-progreso").classList.add("oculto"); $("i-invertir").disabled = false; nota("No se pudo invertir: " + err); });
+      function (err) { $("i-progreso").classList.add("oculto"); $("i-invertir").disabled = false; error = String(err); nota("No se pudo invertir: " + err); Marco.refrescar(); });
   }
 
   // ---------------------------------------------------------------- dibujo de resultados
@@ -144,8 +144,9 @@
   }
   function dibujar() {
     var d = estado.datos;
-    if (!d || !d.medidas.length) { $("r-cont").classList.add("oculto"); $("r-vacio").classList.remove("oculto"); return; }
-    $("r-cont").classList.remove("oculto"); $("r-vacio").classList.add("oculto");
+    var hay = !!(d && d.medidas.length); $("c-cont").classList.toggle("oculto", !hay); $("c-vacio").classList.toggle("oculto", hay);
+    $("r-cont").classList.toggle("oculto", !hay || !estado.res); $("r-vacio").classList.toggle("oculto", hay && !!estado.res);
+    if (!hay || !estado.res) { tablaModelo(); tablaBIC(); } if (!hay) return;
     var sg = segmentosDe(d), curvas = [], r = estado.res;
     if (r) {
       curvaModelo(r.suave, sg).forEach(function (c, k) { curvas.push({ s: c.s, rho: c.rho, clase: "s-ini discontinua", texto: k ? "" : "Modelo suave (Occam)" }); });
@@ -212,7 +213,7 @@
         "<td class='num'>" + (ult ? "—" : sig(m.h[i] * m.rho[i])) + "</td></tr>";
     }
     $("m-tabla").innerHTML = h + "</tbody>";
-    $("m-nota").textContent = c ? "×÷ es el factor de incertidumbre linealizada (1σ): el valor real estaría entre el valor dividido y multiplicado por ese factor. Un factor mayor que 2 (en naranja) indica un parámetro mal definido por los datos; mira la pestaña Equivalencia." : "";
+    $("m-nota").textContent = c ? "×÷ es el factor de incertidumbre linealizada (1σ): el valor real estaría entre el valor dividido y multiplicado por ese factor. Un factor mayor que 2 (en naranja) indica un parámetro mal definido por los datos; mira La certeza." : "";
   }
   function leerTablaModelo() {
     var rho = [], h = [];
@@ -273,7 +274,8 @@
   });
 
   // ---------------------------------------------------------------- equivalencia
-  $("e-calcular").addEventListener("click", function () {
+  $("e-calcular").addEventListener("click", muestrear);
+  function muestrear() {
     if (!estado.res) { nota("Primero haz la inversión."); return; }
     var c = estado.res.capas;
     if (c.n < 2) { $("e-estado").textContent = "Con una sola capa no hay equivalencia que estudiar."; return; }
@@ -282,9 +284,9 @@
     var nm = +$("e-muestras").value;
     calcular({ tipo: "equivalencia", datos: datosParaInvertir(), capas: { n: c.n, p: c.p, cov: c.cov }, muestras: nm, calentamiento: Math.max(6000, nm / 5), semilla: 11 },
       function (f) { $("e-progreso").value = f; },
-      function (r) { $("e-progreso").classList.add("oculto"); $("e-calcular").disabled = false; estado.eq = r; dibujarEquivalencia(); interpretar(); },
-      function (e) { $("e-progreso").classList.add("oculto"); $("e-calcular").disabled = false; $("e-estado").textContent = "No se pudo muestrear: " + e; });
-  });
+      function (r) { $("e-progreso").classList.add("oculto"); $("e-calcular").disabled = false; estado.eq = r; dibujarEquivalencia(); interpretar(); Marco.refrescar(); },
+      function (e) { $("e-progreso").classList.add("oculto"); $("e-calcular").disabled = false; $("e-estado").textContent = "No se pudo muestrear: " + e; Marco.refrescar(); });
+  }
   function definicion(q) { var r = q.p95 / q.p05; return r < 1.5 ? "bien" : r < 3 ? "moderada" : "poco"; }
   function intervalo(q) { return sig(q.p05) + " – " + sig(q.p95); }
   function dibujarEquivalencia() {
@@ -326,13 +328,13 @@
       filas += "<tr><td>" + (i + 1) + "</td><td class='num'>" + sig(techo) + " – " + (ult ? "…" : sig(base)) + "</td><td class='num'>" + sig(rho) + rango + "</td><td>" + (it.compatibles.join(", ") || "—") + "</td><td>" + it.lectura + "</td></tr>";
     });
     $("t-tabla").innerHTML = "<table><thead><tr><th>Capa</th><th class='num'>Profundidad (m)</th><th class='num'>ρ (Ω·m)</th><th>Compatible con (Loke, 2015)</th><th>Lectura orientativa</th></tr></thead><tbody>" + filas + "</tbody></table>";
-    var txt = acuiferos.length ? "<p>Posibles acuíferos (capas en el rango de un sedimento limpio saturado): " + acuiferos.map(function (a) { return "capa " + a.i + ", de " + sig(a.techo) + " a " + sig(a.base) + " m"; }).join("; ") + ". Antes de perforar, revisa en la pestaña Equivalencia cuánto puede variar su espesor.</p>"
+    var txt = acuiferos.length ? "<p>Posibles acuíferos (capas en el rango de un sedimento limpio saturado): " + acuiferos.map(function (a) { return "capa " + a.i + ", de " + sig(a.techo) + " a " + sig(a.base) + " m"; }).join("; ") + ". Antes de perforar, revisa en La certeza cuánto puede variar su espesor.</p>"
       : "<p>Ninguna capa intermedia cae en el rango de un sedimento limpio saturado con esa agua.</p>";
     if (c.n > 1 && c.rho[c.n - 1] > 1000) txt += "<p>El semiespacio (" + sig(c.rho[c.n - 1]) + " Ω·m, desde " + sig(c.h.reduce(function (a, b) { return a + b; }, 0)) + " m) es compatible con roca poco fracturada.</p>";
     $("t-resumen").innerHTML = txt;
   }
-  ["t-rhow", "t-phimin", "t-phimax"].forEach(function (id) { $(id).addEventListener("change", function () { if (id === "t-rhow") $("t-ce").value = ""; interpretar(); }); });
-  $("t-ce").addEventListener("change", interpretar);
+  ["t-rhow", "t-phimin", "t-phimax"].forEach(function (id) { $(id).addEventListener("change", function () { if (id === "t-rhow") $("t-ce").value = ""; estado.agua = true; interpretar(); }); });
+  $("t-ce").addEventListener("change", function () { estado.agua = true; interpretar(); });
 
   // ---------------------------------------------------------------- modelo directo
   var directo = null;
@@ -343,11 +345,12 @@
     if (h.some(function (v) { return !(v > 0); })) av.push("Los espesores deben ser números positivos. Con coma decimal, sepáralos con punto y coma: 2,5; 6.");
     var smin = num("f-smin"), smax = num("f-smax");
     if (!(smin > 0 && smax > smin)) av.push("Revisa el rango de distancias.");
-    avisos("f-avisos", av);
-    if (av.length) return;
+    avisos("f-avisos", av); directo = null;
+    if (av.length) return; $("f-vacio").classList.add("oculto");
     var arr = $("f-arreglo").value, q = +$("f-mn").value, med = [], nd = Math.ceil(Math.log10(smax / smin) * 8);
     for (var k = 0; k <= nd; k++) { var s = smin * Math.pow(smax / smin, k / nd); s = +s.toPrecision(3); med.push(arr === "W" ? { arreglo: "W", s: s } : { arreglo: "S", s: s, b: q > 0 ? +(q * s).toPrecision(3) : 0 }); }
-    var rhoa = D.curva(med, rho, h);
+    var rhoa = D.curva(med, rho, h), llega = D.alcance(rho, h, arr, q);
+    $("f-alcance").textContent = rho.length < 2 ? "" : llega ? "La última capa empieza a notarse desde " + (arr === "W" ? "a" : "AB/2") + " = " + sig(llega, 2) + " m: ahí cambia la curva en 10 %." + (llega > smax ? " Tu máximo no alcanza." : "") : "La última capa casi no cambia la curva: no se distinguiría de la de encima.";
     directo = { rho: rho, h: h, med: med, rhoa: rhoa, arreglo: arr };
     var c = { s: med.map(function (m) { return m.s; }), obs: rhoa, usar: med.map(function () { return true; }), seg: med.map(function () { return 0; }), etqSeg: ["Curva calculada"] };
     G.curvaCampo($("g-directo"), c, [{ s: c.s, rho: rhoa, clase: "s-mod", texto: "" }], { etqX: arr === "W" ? "a (m)" : "AB/2 (m)" });
@@ -366,8 +369,8 @@
     var ruido = Math.max(0, num("f-ruido") || 0) / 100, semilla = Math.floor(Math.random() * 1e9), rnd = I.azar(semilla);
     var d = { medidas: directo.med, obs: directo.rhoa.map(function (v) { return +(v * Math.exp(ruido * I.normal(rnd))).toPrecision(4); }), err: directo.med.map(function () { return Math.max(ruido, 0.01); }) };
     estado.arreglo = directo.arreglo; estado.texto = X.aTexto(d); estado.excluidos = []; estado.error = Math.max(1, ruido * 100);
-    volcarFormulario(); $("d-ejemplo").value = ""; abrir("inversion"); programarInversion(50);
-    nota("Datos sintéticos con " + (ruido * 100) + " % de ruido. El modelo verdadero sigue en la pestaña Modelo directo para comparar.");
+    estado.ej = "practica"; volcarFormulario(); abrir("datos"); programarInversion(50);
+    nota("Datos sintéticos con " + (ruido * 100) + " % de ruido. El modelo verdadero sigue en Planear para comparar.");
   });
   $("f-csv").addEventListener("click", function () {
     calcularDirecto(); if (!directo) return;
@@ -401,13 +404,6 @@
     });
     descargar("ajuste-sev.csv", l.join("\n"), "text/csv");
   });
-  $("x-informe").addEventListener("click", function () {
-    if (!estado.res) return nota("Primero haz la inversión.");
-    interpretar();
-    document.body.classList.add("informe");
-    $("metodologia-texto").innerHTML = "";
-    setTimeout(function () { window.print(); document.body.classList.remove("informe"); }, 100);
-  });
   $("x-enlace").addEventListener("click", function () {
     var url = location.origin + location.pathname + "#d=" + codificar({ a: estado.arreglo, e: estado.error, t: estado.texto, x: estado.excluidos, n: estado.capas });
     var hecho = function () { nota("Enlace copiado."); };
@@ -416,8 +412,13 @@
   });
   $("x-borrar").addEventListener("click", function () {
     try { localStorage.removeItem(CLAVE); } catch (e) { /* nada */ }
-    $("d-ejemplo").value = "aluvial"; estado.capas = 0; cargarEjemplo("aluvial"); programarInversion(0);
+    vaciar(); try { localStorage.removeItem(CLAVE); } catch (e) { /* nada */ } Marco.borrar(); nota("Datos borrados.");
   });
+  function vaciar() {
+    estado.arreglo = "S"; estado.error = 3; estado.texto = ""; estado.excluidos = []; estado.capas = 0; estado.rhow = 25; estado.phimin = 20; estado.phimax = 40; estado.agua = false; estado.ej = ""; estado.plan = null;
+    ["t-ce", "f-rho", "f-h"].forEach(function (id) { $(id).value = ""; }); ["g-directo", "g-directo-modelo", "f-dz", "f-alcance"].forEach(function (id) { $(id).innerHTML = ""; }); $("f-vacio").classList.remove("oculto"); directo = null;
+    volcarFormulario(); invertir();
+  }
 
   // ---------------------------------------------------------------- eventos de datos
   $("d-ejemplo").addEventListener("change", function () { if (!this.value) return; cargarEjemplo(this.value); programarInversion(0); });
@@ -426,7 +427,7 @@
     // El error global reemplaza el de las filas que no traen el suyo: se vuelve a leer.
     programarInversion(0);
   });
-  $("d-texto").addEventListener("input", function () { $("d-ejemplo").value = ""; programarInversion(1200); });
+  $("d-texto").addEventListener("input", function () { $("d-ejemplo").value = ""; estado.ej = ""; programarInversion(1200); });
   $("d-archivo").addEventListener("change", function () {
     var f = this.files && this.files[0]; if (!f) return;
     var lector = new FileReader();
@@ -437,24 +438,41 @@
   $("i-invertir").addEventListener("click", function () { invertir(); });
   $("i-capas").addEventListener("change", function () { invertir(); });
 
+  // Lo que se preguntó en la ficha «Planear» pasa a la sección completa, y al revés si el modelo es de dos capas.
+  function ponerPlan() { var p = estado.plan; if (p && p.z > 0 && p.r1 > 0 && p.r2 > 0) { $("f-rho").value = p.r1 + "; " + p.r2; $("f-h").value = String(p.z); $("f-smax").value = Math.max(100, Math.ceil(p.z * 10)); } }
+  ["f-rho", "f-h"].forEach(function (id) { $(id).addEventListener("change", function () { var r = X.listaNumeros($("f-rho").value), h = X.listaNumeros($("f-h").value); estado.plan = r.length === 2 && h.length === 1 ? { z: h[0], r1: r[0], r2: r[1] } : null; guardar(); }); });
+
+  // ---------------------------------------------------------------- lo que usan las fichas y el informe
+  window.Sondeos = {
+    estado: function () { return estado; }, abrirPanel: abrir, calculando: function () { return $("i-invertir").disabled; }, muestreando: function () { return $("e-calcular").disabled; }, error: function () { return error; },
+    muestrear: function () { if (!$("e-calcular").disabled && !/No se pudo/.test($("e-estado").textContent)) { $("e-muestras").value = "20000"; muestrear(); } }, excluir: alternarPunto, segmentos: function () { return segmentosDe(estado.datos); }, curva: function (m) { return curvaModelo(m, segmentosDe(estado.datos)); },
+    cambiar: function (hacer) { hacer(estado); volcarFormulario(); clearTimeout(temporizador); invertir(); },
+    agua: function (hacer) { hacer(estado); estado.agua = true; $("t-ce").value = ""; volcarFormulario(); interpretar(); },
+    planear: function (hacer) { estado.plan = estado.plan || {}; hacer(estado.plan); guardar(); },
+    ejemplo: function () { cargarEjemplo("aluvial"); estado.capas = 0; volcarFormulario(); invertir(); }
+  };
+
   // ---------------------------------------------------------------- arranque
   (function iniciar() {
     var desdeEnlace = /^#d=/.test(location.hash), guardado = null;
     if (desdeEnlace) {
       try { var o = decodificar(location.hash.slice(3)); estado.arreglo = o.a === "W" ? "W" : "S"; estado.error = +o.e || 3; estado.texto = String(o.t || ""); estado.excluidos = Array.isArray(o.x) ? o.x.filter(function (v) { return typeof v === "number"; }) : []; estado.capas = +o.n || 0; }
-      catch (e) { desdeEnlace = false; nota("El enlace no se pudo leer; cargo el ejemplo."); }
+      catch (e) { desdeEnlace = false; nota("El enlace no se pudo leer."); }
+      history.replaceState(null, "", location.pathname + location.search + (desdeEnlace ? "#datos" : ""));
     }
     if (!desdeEnlace) {
       try { guardado = JSON.parse(localStorage.getItem(CLAVE) || "null"); } catch (e) { guardado = null; }
-      if (guardado && guardado.texto) { for (var k in guardado) if (k in estado) estado[k] = guardado[k]; }
-      else { $("d-ejemplo").value = "aluvial"; var e = X.ejemplo("aluvial"); estado.arreglo = "S"; estado.texto = X.aTexto(e); estado.error = 3; }
+      if (guardado) {
+        for (var k in guardado) if (k in estado && k !== "datos") estado[k] = guardado[k];
+        // La versión anterior guardaba sola el ejemplo: se reconoce por el texto. El inicial, si no se tocó, no cuenta.
+        if (guardado.v !== 2) { Object.keys(X.EJEMPLOS).forEach(function (c) { if (X.aTexto(X.ejemplo(c)) === estado.texto) estado.ej = c; }); if (estado.ej === "aluvial") { estado.texto = ""; estado.ej = ""; } estado.agua = +guardado.rhow > 0 && +guardado.rhow !== 25; }
+      }
     }
     volcarFormulario();
     var excl = estado.excluidos.slice();
     leerDatos(); estado.excluidos = excl; estado.datos.usar = estado.datos.usar.map(function (_, i) { return excl.indexOf(i) < 0; });
     dibujar();
-    var h = location.hash.replace("#", "");
-    if (h && document.getElementById(h) && document.getElementById(h).classList.contains("panel")) abrir(h);
-    invertir();
+    // Las fichas se cargan después de este archivo y ellas abren la vista que toque.
+    window.addEventListener("DOMContentLoaded", invertir);
   })();
 })();

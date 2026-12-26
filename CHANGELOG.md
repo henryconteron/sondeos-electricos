@@ -2,6 +2,14 @@
 
 Lo más reciente va primero. En negrita, lo que puede cambiar un resultado anterior.
 
+## 2026-12-25
+
+- Inicio con cinco fichas (las medidas, las capas, la certeza, el material y planear), cada una con un dibujo que sale de los datos. Las secciones completas siguen el mismo orden y color.
+- Informe con lo que haya, incluso un solo dato, en PDF o texto.
+- «Planear» dice desde qué distancia se notaría una capa (cuando cambia la curva en 10 %, un criterio propio).
+- La página abre vacía. El ejemplo se abre aparte y queda marcado como ejemplo.
+- La inversión no cambia. Los enlaces, los datos guardados y las direcciones anteriores siguen abriendo.
+
 ## 2026-12-21
 
 - **En «Curva de un modelo», `80,5; 12` se leía como tres capas (80, 5 y 12) sin avisar.** Ahora la coma es decimal si otro signo separa, y lo ambiguo se rechaza.

@@ -4,6 +4,12 @@ Herramienta web para interpretar sondeos eléctricos verticales Schlumberger y W
 
 Página: https://henryconteron.github.io/sondeos-electricos/
 
+## Fichas e informe
+
+El inicio tiene cinco fichas: las medidas, las capas, la certeza, el material y planear. Cada una hace una pregunta y responde al momento, con un corte del terreno que sale de tu modelo. **Más detalle** abre la misma parte en las secciones completas, que siguen el mismo orden y colores, y **Menos detalle** regresa.
+
+El informe se arma con lo que haya, incluso un solo dato, y sale en PDF o como texto. El nombre del estudio, el sitio, el autor y las notas se guardan en el navegador y no van en los enlaces.
+
 ## Qué hace
 
 - Lee tablas pegadas o archivos CSV: `AB/2;MN/2;rho_a`, `AB/2;MN/2;V;I` (calcula ρa = K·V/I y convierte V, mV, µV, A, mA y µA según el encabezado), Wenner `a;rho_a`, con error por fila opcional. Acepta coma decimal y encabezados.
@@ -15,7 +21,7 @@ Página: https://henryconteron.github.io/sondeos-electricos/
 - Modelo directo para planificar campañas o generar datos de práctica.
 - Puntos que se excluyen tocándolos, edición del modelo a mano, figuras en PNG y SVG, modelo y ajuste en CSV, informe para imprimir o guardar en PDF y enlace para compartir los datos.
 
-La pestaña **Metodología** tiene las ecuaciones, la verificación y las referencias con DOI.
+**Cómo se calcula** tiene las ecuaciones, la verificación y las referencias con DOI.
 
 ## Verificación
 
@@ -23,7 +29,7 @@ La pestaña **Metodología** tiene las ecuaciones, la verificación y las refere
 node tests/pruebas.js
 ```
 
-138 pruebas, entre ellas:
+155 pruebas, entre ellas:
 
 - Solución exacta de dos capas por imágenes, con contrastes k de −0.99 a 0.99: diferencia máxima 1.8 × 10⁻¹² (Schlumberger ideal), 2.8 × 10⁻⁷ (Wenner) y 4.4 × 10⁻⁷ (Schlumberger con MN finito).
 - Seis modelos de 3 a 5 capas integrados con mpmath a 25 cifras sin filtros digitales: 1.4 × 10⁻¹¹ (Schlumberger) y 5 × 10⁻⁶ (Wenner, en el modelo de contraste extremo).
@@ -43,12 +49,15 @@ js/filtro.js            filtros digitales de Key (2012) y Anderson (1982)
 js/inversion.js         Levenberg–Marquardt, Occam, BIC y Metropolis–Hastings
 js/datos.js             lectura de datos, ejemplos e interpretación
 js/app.js               interfaz
+js/fichas.js            preguntas, dibujos e informe
+js/marco.js             inicio, fichas e informe: piezas comunes con mis otras herramientas
 js/graficos.js          gráficos SVG
-js/metodologia.js       pestaña de metodología
+js/metodologia.js       metodología
 js/trabajador.js        cálculo en segundo plano
 vendor/katex/           KaTeX para las ecuaciones (MIT)
 vendor/nucleo/          geo-nucleo, funciones comunes con mis otras herramientas (MIT; no se edita aquí)
 tests/                  pruebas
+vendor/letras/          Fredoka y Nunito Sans (SIL OFL 1.1)
 ```
 
 ## Datos y licencias
@@ -56,6 +65,7 @@ tests/                  pruebas
 - Código bajo licencia [MIT](LICENSE).
 - `js/filtro.js`: filtros de Key (2012, doi:10.1190/geo2011-0237.1) y Anderson (1982, doi:10.1145/356012.356014), tomados de [libdlf](https://github.com/emsig/libdlf), bajo [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Los ejemplos son sintéticos, generados con el propio modelo directo y ruido conocido.
+- Las letras Fredoka y Nunito Sans van en `vendor/letras/` con su licencia SIL OFL 1.1.
 
 ## Límites
 
@@ -69,4 +79,4 @@ Tierra de capas horizontales, homogéneas e isótropas. Contactos inclinados, cu
 
 ## Citar y cambios
 
-Los datos para citar están en [CITATION.cff](CITATION.cff) (GitHub los muestra en «Cite this repository») y los cambios, en [CHANGELOG.md](CHANGELOG.md). Cada cambio corre las pruebas de cálculo y `node tests/pagina.mjs`, que abre la página en Chrome y recorre todas las pestañas (necesita Node 22, sin instalar nada más).
+Los datos para citar están en [CITATION.cff](CITATION.cff) (GitHub los muestra en «Cite this repository») y los cambios, en [CHANGELOG.md](CHANGELOG.md). Cada cambio corre las pruebas de cálculo y `node tests/pagina.mjs`, que abre la página en Chrome y recorre pestañas, fichas e informe. Los `.js` y `.css` se piden con `?v=` y una huella de su contenido: después de cambiarlos, `node tests/version.cjs --poner` (necesita Node 22, sin instalar nada más).

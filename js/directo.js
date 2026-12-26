@@ -174,6 +174,17 @@
       coefAnisotropia: H > 0 ? Math.sqrt((Tt / H) / (H / St)) : NaN };
   }
 
+  /* Distancia (AB/2, o a en Wenner) desde la que la última capa cambia la curva en al menos «umbral» (10 %) frente a que la
+     penúltima siguiera hacia abajo. Orienta el largo del tendido. null si no lo cambia hasta 200 veces su profundidad. */
+  function alcance(rho, h, arreglo, q, umbral) {
+    var n = rho.length; if (n < 2) return null;
+    var H = h.reduce(function (a, b) { return a + b; }, 0), sin = rho.slice(0, n - 1), hs = h.slice(0, n - 2), u = umbral || 0.1;
+    function dif(s) { var m = [arreglo === "W" ? { arreglo: "W", s: s } : { arreglo: "S", s: s, b: q > 0 ? q * s : 0 }]; return Math.abs(Math.log(curva(m, rho, h)[0] / curva(m, sin, hs)[0])); }
+    var meta = Math.log(1 + u), a = H / 20, b;
+    for (b = a; dif(b) < meta; b *= 1.1) { a = b; if (b > H * 200) return null; }
+    for (var i = 0; i < 40; i++) { var c = Math.sqrt(a * b); if (dif(c) < meta) a = c; else b = c; }
+    return b;
+  }
   /* Tipo de curva por cada trío de capas consecutivas: H (mínimo), K (máximo), A (ascendente), Q (descendente). */
   function tipoCurva(rho) {
     var t = "";
@@ -188,6 +199,6 @@
     wenner: wenner, potencial: potencial, arregloGeneral: arregloGeneral, curva: curva,
     factorGeometrico: factorGeometrico, factorSchlumberger: factorSchlumberger, factorWenner: factorWenner,
     dosCapasSchlumberger: dosCapasSchlumberger, dosCapasWenner: dosCapasWenner,
-    darZarrouk: darZarrouk, tipoCurva: tipoCurva };
+    darZarrouk: darZarrouk, alcance: alcance, tipoCurva: tipoCurva };
   if (typeof module !== "undefined" && module.exports) module.exports = D; else root.Directo = D;
 })(this);

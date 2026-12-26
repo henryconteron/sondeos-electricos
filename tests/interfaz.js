@@ -13,15 +13,18 @@ vc.on("error", e => errores.push("console.error: " + e));
 const html = fs.readFileSync(path.join(dir, "index.html"), "utf8");
 const dom = new JSDOM(html, { url: "https://ejemplo.test/sondeos-electricos/", runScripts: "outside-only", pretendToBeVisual: true, virtualConsole: vc });
 const w = dom.window;
-w.Worker = undefined; w.print = () => { w.__impreso = true; };
+w.Worker = undefined; w.scrollTo = () => {}; w.print = () => { w.__impreso = true; };
 w.URL.createObjectURL = () => "blob:x"; w.URL.revokeObjectURL = () => {};
 w.HTMLElement.prototype.click = function(){};
-["vendor/katex/katex.min.js","vendor/nucleo/nucleo.js","js/filtro.js","js/directo.js","js/inversion.js","js/datos.js","js/graficos.js","js/metodologia.js","js/app.js"].forEach(f => {
+["vendor/katex/katex.min.js","vendor/nucleo/nucleo.js","js/filtro.js","js/directo.js","js/inversion.js","js/datos.js","js/graficos.js","js/metodologia.js","js/marco.js","js/app.js","js/fichas.js"].forEach(f => {
   try { w.eval(fs.readFileSync(path.join(dir, f), "utf8")); } catch (e) { errores.push(f + ": " + e.stack); }
 });
 const $ = id => w.document.getElementById(id);
 const espera = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
+  w.dispatchEvent(new w.Event("DOMContentLoaded"));
+  const hacer = (q) => w.document.querySelector(q).dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  hacer("[data-hacer=ejemplo]");
   await espera(15000);
   const ok = (c, m) => { console.log((c ? "  ✓ " : "  ✗ ") + m); if (!c) process.exitCode = 1; };
   ok($("g-curva").querySelector("svg"), "curva dibujada");
@@ -49,7 +52,8 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
   ok(!$("metodologia-texto").innerHTML.includes("katex-error"), "sin errores de KaTeX");
   // modelo directo y usar como datos
   w.document.querySelector("[data-panel='directo']").dispatchEvent(new w.MouseEvent("click", {bubbles:true}));
-  ok($("g-directo").querySelector("svg"), "curva del modelo directo");
+  $("f-rho").value = "80, 12, 150, 2000"; $("f-h").value = "2, 6, 25"; $("f-calcular").dispatchEvent(new w.MouseEvent("click", {bubbles:true}));
+  ok($("g-directo").querySelector("svg") && /AB\/2 = /.test($("f-alcance").textContent), "curva del modelo directo: " + $("f-alcance").textContent);
   $("f-usar").dispatchEvent(new w.MouseEvent("click", {bubbles:true}));
   await espera(12000);
   ok($("d-texto").value.split("\n").length > 10 && $("r-cifras").textContent.includes("Capas"), "datos de práctica invertidos");
@@ -63,8 +67,8 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
   // exportes
   $("x-modelo-csv").dispatchEvent(new w.MouseEvent("click", {bubbles:true}));
   $("x-ajuste-csv").dispatchEvent(new w.MouseEvent("click", {bubbles:true}));
-  $("x-informe").dispatchEvent(new w.MouseEvent("click", {bubbles:true}));
-  await espera(300);
+  hacer("[data-hacer=pdf]");
+  await espera(300); ok($("m-hoja").textContent.includes("Las capas"), "informe con las capas");
   ok(w.__impreso, "informe llama a imprimir");
   // enlace
   const guardado = JSON.parse(w.localStorage.getItem("sondeos-electricos-v1"));

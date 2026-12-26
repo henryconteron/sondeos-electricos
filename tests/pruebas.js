@@ -219,6 +219,15 @@ cerca(X.archie(25, 0.3, 2), 25 / 0.09, 1e-12, "Archie");
   ok(/roca/.test(X.interpretarCapa(5000, 25, 0.2, 0.4).lectura), "5000 Ω·m: roca");
 })();
 
+// ---------------------------------------------------------------- Hasta dónde abrir
+seccion = "alcance";
+[["S", 0], ["S", 0.1], ["W", 0]].forEach(function (z) {
+  var rho = [80, 12, 600], h = [2, 9], a = D.alcance(rho, h, z[0], z[1]), m = [z[0] === "W" ? { arreglo: "W", s: a } : { arreglo: "S", s: a, b: z[1] * a }];
+  cerca(Math.abs(Math.log(D.curva(m, rho, h)[0] / D.curva(m, [80, 12], [2])[0])), Math.log(1.1), 1e-6, "en esa distancia la curva cambia 10 %, " + z.join(" "));
+});
+cerca(D.alcance([100, 1000], [20], "S", 0), 10 * D.alcance([100, 1000], [2], "S", 0), 1e-6, "crece igual que la profundidad");
+ok(D.alcance([100, 105], [5], "S", 0) === null, "sin contraste no hay distancia que alcance"); ok(D.alcance([100], [], "S", 0) === null, "una sola capa");
+
 // ---------------------------------------------------------------- 12. Ejemplos sintéticos de la página
 seccion = "ejemplos";
 Object.keys(X.EJEMPLOS).forEach(function (k) {

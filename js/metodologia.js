@@ -30,7 +30,7 @@
     "<p>Dentro de las inversiones, donde el modelo se evalúa decenas de miles de veces, se usa la <b>convolución desfasada</b> de Anderson (1982): se calcula " + i("\\rho_a") + " (o " + i("r\\,G(r)") + ") en una malla de distancias con el mismo paso logarítmico del filtro, desplazada cuatro veces, de modo que todas comparten las mismas abscisas " + i("\\lambda") + " y " + i("T(\\lambda)") + " se evalúa una sola vez; luego se interpola en " + i("\\ln r") + " con un trazador cúbico. Es unas diez veces más rápido y difiere de la curva exacta en menos de " + i("2\\times10^{-5}") + " (prueba con 150 modelos al azar). Las curvas, residuos y valores que muestra la página se calculan siempre con la versión exacta.</p>",
 
     "<h3>4. Verificación del problema directo</h3>",
-    "<p>Con <code>node tests/pruebas.js</code> (138 pruebas):</p>",
+    "<p>Con <code>node tests/pruebas.js</code> (155 pruebas):</p>",
     "<ul>",
     "<li><b>Solución exacta de dos capas.</b> Por el método de imágenes (Keller y Frischknecht, 1966; Telford et al., 1990), con " + i("k = (\\rho_2 - \\rho_1)/(\\rho_2 + \\rho_1)") + ": " + i("\\rho_a = \\rho_1[1 + 2\\sum_n k^n (1 + (2nh/L)^2)^{-3/2}]") + " para Schlumberger y " + i("\\rho_a = \\rho_1[1 + 4\\sum_n k^n ((1 + (2nh/a)^2)^{-1/2} - (4 + (2nh/a)^2)^{-1/2})]") + " para Wenner. Con " + i("k") + " de −0.99 a 0.99 y " + i("L/h") + " de 0.01 a 1000, la diferencia máxima es " + i("1.8\\times10^{-12}") + " (Schlumberger ideal), " + i("2.8\\times10^{-7}") + " (Wenner) y " + i("4.4\\times10^{-7}") + " (Schlumberger con MN/2 = AB/2 / 5). Estas son las curvas patrón de dos capas que se tabulaban para interpretar a mano.</li>",
     "<li><b>Cuadratura de alta precisión.</b> Seis modelos de 3 a 5 capas (tipos H, K, A, Q, uno de cinco capas y uno con contraste de 2900), integrados con <code>mpmath</code> a 25 cifras sin filtros digitales: diferencia máxima " + i("1.4\\times10^{-11}") + " en Schlumberger ideal y " + i("5\\times10^{-6}") + " en Wenner (en el modelo de contraste extremo; en los demás, " + i("< 5\\times10^{-8}") + ").</li>",
@@ -66,7 +66,10 @@
     ec("\\rho = \\rho_w\\,\\phi^{-m}"),
     "<p>con " + i("\\rho_w") + " la resistividad del agua, " + i("\\phi") + " la porosidad y " + i("m") + " cerca de 1.3 en arenas no consolidadas y de 1.8 a 2.0 en areniscas consolidadas. La página calcula esa ventana con " + i("m") + " de 1.3 (a la porosidad máxima) a 2.0 (a la mínima); una capa dentro de la ventana es compatible con un acuífero limpio, una más conductora sugiere arcilla, limo o agua más salina, y una más resistiva sedimento seco, grava gruesa o roca. Si mides la conductividad del agua, " + i("\\rho_w\\,[\\Omega\\text{·m}] = 10\\,000 / CE\\,[\\mu\\text{S/cm}]") + ". La arcilla conduce también por su superficie, y la ley de Archie no la contempla: con arcilla, un acuífero se ve más conductor de lo que diría Archie.</p>",
 
-    "<h3>9. Límites</h3>",
+    "<h3>9. Hasta dónde abrir</h3>",
+    "<p>Planear busca la distancia desde la que la última capa cambia la curva en 10 % frente a que la de encima siguiera hacia abajo, con el mismo problema directo. El 10 % es un criterio propio, unas tres veces el error usual de una lectura; no garantiza que la inversión fije bien esa capa, para eso hacen falta varias lecturas más allá.</p>",
+
+    "<h3>10. Límites</h3>",
     "<ul>",
     "<li>Modelo 1D: capas planas, homogéneas e isótropas de extensión lateral infinita. Contactos inclinados, cuerpos laterales, topografía y heterogeneidades cerca de los electrodos de potencial producen saltos y formas que ningún modelo 1D ajusta. Los residuos y los saltos entre tramos de MN/2 son la primera señal.</li>",
     "<li>Una capa con anisotropía se ve como una capa isótropa más gruesa con la resistividad media geométrica (pseudoanisotropía): el espesor sale inflado por el coeficiente de anisotropía.</li>",

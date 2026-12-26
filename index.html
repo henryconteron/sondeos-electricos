@@ -3,28 +3,19 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Interpretación de sondeos eléctricos verticales (SEV) Schlumberger y Wenner: pegas tus resistividades de campo, la página invierte un modelo de capas con su incertidumbre y equivalencia, un modelo suave de Occam y una lectura orientativa de acuíferos y roca. Verificado contra soluciones exactas, cuadratura de alta precisión y pyGIMLi.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23ffd166'/%3E%3Cpath d='M0 24h64v14H0z' fill='%237cc6ee'/%3E%3Cpath d='M0 38h64v12q0 14-14 14H14Q0 64 0 50Z' fill='%23c9563c'/%3E%3Cpath d='M12 24V8M52 24V8M26 24V13M38 24V13' stroke='%231c1a3a' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
   <title>Sondeos eléctricos verticales (SEV)</title>
   <link rel="stylesheet" href="vendor/katex/katex.min.css">
-  <link rel="stylesheet" href="css/estilo.css">
+  <link rel="preload" href="vendor/letras/fredoka.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/estilo.css?v=a96a9261">
 </head>
-<body>
+<body data-vista="inicio">
   <header class="cabecera">
     <div class="contenedor cab-fila">
-      <svg class="logo" viewBox="0 0 64 48" aria-hidden="true">
-        <rect class="l-c1" x="0" y="14" width="64" height="9"/>
-        <rect class="l-c2" x="0" y="23" width="64" height="12"/>
-        <rect class="l-c3" x="0" y="35" width="64" height="13"/>
-        <path class="l-falla" d="M8 14 V8 M56 14 V8 M26 14 V10 M38 14 V10" fill="none"/>
-        <path class="l-arco" d="M8 14 C 14 44, 50 44, 56 14" fill="none"/>
-      </svg>
-      <div class="cab-texto">
-        <h1>Sondeos eléctricos verticales</h1>
-        <p class="sub">Pegas las resistividades aparentes de un SEV Schlumberger o Wenner y la página encuentra el modelo de capas que las explica, cuánto se puede confiar en cada capa y qué materiales son compatibles.</p>
-      </div>
+      <h1>Sondeos eléctricos</h1>
       <details class="menu-informe">
-        <summary>Exportar</summary>
+        <summary>Guardar</summary>
         <div class="menu">
-          <button id="x-informe" type="button">Informe para imprimir o guardar en PDF</button>
           <button id="x-curva-png" type="button">Figura de la curva (PNG)</button>
           <button id="x-curva-svg" type="button">Figura de la curva (SVG)</button>
           <button id="x-modelo-png" type="button">Figura del modelo (PNG)</button>
@@ -32,7 +23,7 @@
           <button id="x-modelo-csv" type="button">Modelo de capas (CSV)</button>
           <button id="x-ajuste-csv" type="button">Datos y curvas ajustadas (CSV)</button>
           <button id="x-enlace" type="button">Copiar enlace con los datos</button>
-          <button id="x-borrar" type="button" class="peligro">Volver al ejemplo inicial</button>
+          <button id="x-borrar" type="button" class="peligro">Borrar datos</button>
           <p class="menu-nota">Los datos se guardan en este navegador.</p>
         </div>
       </details>
@@ -40,20 +31,21 @@
     <div class="contenedor"><p class="nota-estado oculta" id="nota-estado" aria-live="polite"></p></div>
   </header>
 
-  <nav class="pestanas" role="tablist" aria-label="Secciones">
+  <nav class="pestanas" role="tablist" aria-label="Secciones completas">
     <div class="contenedor">
-      <button role="tab" data-panel="inversion" class="activa" aria-selected="true">Datos e inversión</button>
-      <button role="tab" data-panel="equivalencia" aria-selected="false">Equivalencia</button>
-      <button role="tab" data-panel="interpretacion" aria-selected="false">Interpretación</button>
-      <button role="tab" data-panel="directo" aria-selected="false">Modelo directo</button>
-      <button role="tab" data-panel="metodologia" aria-selected="false">Metodología</button>
+      <button role="tab" id="tab-datos" aria-controls="datos" data-panel="datos" class="activa" aria-selected="true">Las medidas</button>
+      <button role="tab" id="tab-inversion" aria-controls="inversion" data-panel="inversion" aria-selected="false">Las capas</button>
+      <button role="tab" id="tab-equivalencia" aria-controls="equivalencia" data-panel="equivalencia" aria-selected="false">La certeza</button>
+      <button role="tab" id="tab-interpretacion" aria-controls="interpretacion" data-panel="interpretacion" aria-selected="false">El material</button>
+      <button role="tab" id="tab-directo" aria-controls="directo" data-panel="directo" aria-selected="false">Planear</button>
+      <button role="tab" id="tab-metodologia" aria-controls="metodologia" data-panel="metodologia" aria-selected="false">Cómo se calcula</button>
     </div>
   </nav>
 
   <main class="contenedor">
 
-    <!-- ================= DATOS E INVERSIÓN ================= -->
-    <section id="inversion" class="panel activo" role="tabpanel">
+    <!-- ================= LAS MEDIDAS ================= -->
+    <section id="datos" class="panel activo" role="tabpanel">
       <div class="dos-col">
         <div class="col-datos">
           <div class="tarjeta">
@@ -91,7 +83,23 @@
             <div id="d-avisos"></div>
             <p class="nota" id="d-resumen"></p>
           </div>
+        </div>
+        <div class="col-res">
+          <div class="vacio" id="c-vacio"><p>Pega tus lecturas o elige un ejemplo para ver la curva.</p></div>
+          <div class="tarjeta oculto" id="c-cont">
+            <h2>Curva de campo y ajuste</h2>
+            <p class="nota">Toca un punto para excluirlo o volver a usarlo.</p>
+            <div class="grafico-cont" id="g-curva"></div>
+            <div class="grafico-cont" id="g-residuos"></div>
+          </div>
+        </div>
+      </div>
+    </section>
 
+    <!-- ================= LAS CAPAS ================= -->
+    <section id="inversion" class="panel" role="tabpanel">
+      <div class="dos-col">
+        <div class="col-datos">
           <div class="tarjeta">
             <h2>Inversión</h2>
             <div class="fila">
@@ -105,7 +113,7 @@
               <button class="boton" id="i-invertir" type="button">Invertir</button>
             </div>
             <progress id="i-progreso" max="1" value="0" class="oculto"></progress>
-            <p class="nota pie">Toca un punto de la curva para excluirlo o volver a usarlo. La inversión se repite sola.</p>
+            <p class="nota pie">La inversión se repite sola cuando cambias los datos.</p>
             <div id="i-tabla-bic"></div>
           </div>
 
@@ -123,18 +131,15 @@
         </div>
 
         <div class="col-res" id="r-col">
-          <div class="vacio" id="r-vacio"><p>Pega datos o elige un ejemplo para ver la curva y el modelo.</p></div>
-          <div id="r-cont" class="oculto">
+          <div class="vacio" id="r-vacio"><p>Pon tus lecturas en Las medidas y aquí salen las capas.</p></div>
+          <div id="r-cont" class="tarjeta oculto">
             <div class="cifras" id="r-cifras"></div>
             <div id="r-avisos"></div>
-            <h3>Curva de campo y ajuste</h3>
-            <div class="grafico-cont" id="g-curva"></div>
-            <div class="grafico-cont" id="g-residuos"></div>
-            <h3>Modelo</h3>
+            <h2>Resistividad contra profundidad</h2>
             <div class="grafico-cont" id="g-modelo"></div>
             <details class="desplegable">
               <summary>Incertidumbre linealizada y correlaciones</summary>
-              <p class="nota">Desviación de cada parámetro alrededor del mejor ajuste, suponiendo que el problema es casi lineal ahí. Una correlación cercana a ±1 entre la resistividad y el espesor de una capa es la señal de la equivalencia: los datos solo fijan su cociente (S = h/ρ) o su producto (T = h·ρ). La pestaña Equivalencia lo calcula sin suponer linealidad.</p>
+              <p class="nota">Desviación de cada parámetro alrededor del mejor ajuste, suponiendo que el problema es casi lineal ahí. Una correlación cercana a ±1 entre la resistividad y el espesor de una capa es la señal de la equivalencia: los datos solo fijan su cociente (S = h/ρ) o su producto (T = h·ρ). La certeza lo calcula sin suponer linealidad.</p>
               <div class="tabla" id="r-correl"></div>
             </details>
           </div>
@@ -160,7 +165,7 @@
               <button class="boton" id="e-calcular" type="button">Calcular</button>
             </div>
             <progress id="e-progreso" max="1" value="0" class="oculto"></progress>
-            <p class="nota pie" id="e-estado">Primero haz la inversión en la pestaña Datos e inversión.</p>
+            <p class="nota pie" id="e-estado">Primero haz la inversión con tus lecturas.</p>
           </div>
           <div class="tarjeta oculto" id="e-tarjeta">
             <h2>Qué tan definida está cada capa</h2>
@@ -209,10 +214,10 @@
             <h2>Curva de un modelo</h2>
             <p class="nota">Escribe un modelo y mira qué curva daría. Sirve para planificar la campaña (qué AB/2 hace falta para ver una capa) o para generar datos de práctica.</p>
             <label class="campo ancho">Resistividades (Ω·m), de arriba hacia abajo
-              <input type="text" id="f-rho" value="80, 12, 150, 2000">
+              <input type="text" id="f-rho" value="" placeholder="80, 12, 150, 2000">
             </label>
             <label class="campo ancho">Espesores (m), uno menos que las resistividades
-              <input type="text" id="f-h" value="2, 6, 25">
+              <input type="text" id="f-h" value="" placeholder="2, 6, 25">
             </label>
             <div class="fila">
               <label class="campo">Arreglo
@@ -242,10 +247,12 @@
               <button class="boton suave" id="f-csv" type="button">Descargar la curva (CSV)</button>
             </div>
             <div id="f-avisos"></div>
+            <p class="nota" id="f-alcance"></p>
             <div class="tabla" id="f-dz"></div>
           </div>
         </div>
         <div class="col-res">
+          <div class="vacio" id="f-vacio"><p>Escribe un modelo y pulsa Calcular la curva.</p></div>
           <div class="grafico-cont" id="g-directo"></div>
           <div class="grafico-cont" id="g-directo-modelo"></div>
         </div>
@@ -259,17 +266,19 @@
   </main>
 
   <footer class="contenedor pie-pagina">
-    <p>Código abierto bajo licencia MIT · <a href="https://github.com/henryconteron/sondeos-electricos">Repositorio en GitHub</a> · Ver también la <a href="https://henryconteron.github.io/calculadora-paleosismica/">calculadora paleosísmica</a>, el <a href="https://henryconteron.github.io/escenario-sismico/">escenario sísmico</a> y el <a href="https://henryconteron.github.io/mapa-sismos/">mapa de sismos</a></p>
+    <p>Código abierto bajo licencia MIT. <a href="https://github.com/henryconteron/sondeos-electricos">Repositorio en GitHub</a>. Ver también la <a href="https://henryconteron.github.io/calculadora-paleosismica/">calculadora paleosísmica</a>, el <a href="https://henryconteron.github.io/escenario-sismico/">escenario sísmico</a> y el <a href="https://henryconteron.github.io/mapa-sismos/">mapa de sismos</a></p>
     <p>Tierra de capas horizontales, homogéneas e isótropas: un modelo 1D con fines académicos y de anteproyecto. Ninguna inversión reemplaza una perforación.</p>
   </footer>
 
   <script src="vendor/katex/katex.min.js"></script>
-  <script src="vendor/nucleo/nucleo.js"></script>
-  <script src="js/filtro.js"></script>
-  <script src="js/directo.js"></script>
-  <script src="js/inversion.js"></script>
-  <script src="js/datos.js"></script>
-  <script src="js/graficos.js"></script>
-  <script src="js/metodologia.js"></script>
-  <script src="js/app.js"></script>
+  <script src="vendor/nucleo/nucleo.js?v=a96a9261"></script>
+  <script src="js/filtro.js?v=a96a9261"></script>
+  <script src="js/directo.js?v=a96a9261"></script>
+  <script src="js/inversion.js?v=a96a9261"></script>
+  <script src="js/datos.js?v=a96a9261"></script>
+  <script src="js/graficos.js?v=a96a9261"></script>
+  <script src="js/metodologia.js?v=a96a9261"></script>
+  <script src="js/marco.js?v=a96a9261"></script>
+  <script src="js/app.js?v=a96a9261"></script>
+  <script src="js/fichas.js?v=a96a9261"></script>
 </body></html>
