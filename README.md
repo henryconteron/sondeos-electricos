@@ -29,14 +29,15 @@ El informe se arma con lo que haya, incluso un solo dato, y sale en PDF o como t
 node tests/pruebas.js
 ```
 
-155 pruebas, entre ellas:
+189 pruebas, entre ellas:
 
 - Solución exacta de dos capas por imágenes, con contrastes k de −0.99 a 0.99: diferencia máxima 1.8 × 10⁻¹² (Schlumberger ideal), 2.8 × 10⁻⁷ (Wenner) y 4.4 × 10⁻⁷ (Schlumberger con MN finito).
 - Seis modelos de 3 a 5 capas integrados con mpmath a 25 cifras sin filtros digitales: 1.4 × 10⁻¹¹ (Schlumberger) y 5 × 10⁻⁶ (Wenner, en el modelo de contraste extremo).
 - pyGIMLi 1.6.1 (`VESModelling`) con MN/2 = AB/2 / 10: 1.3 × 10⁻¹¹.
 - Inversión de un conjunto sintético con 3 % de ruido: llega al mismo mínimo que la inversión por capas de pyGIMLi (χ²/N = 0.339, parámetros iguales en menos de 0.2 % salvo la capa resistiva equivalente, cuyo T coincide en 0.1 %); BIC elige las 4 capas verdaderas; Occam llega a χ²/N = 1.
 - El muestreador recupera una gaussiana conocida, y en el conjunto de prueba los valores verdaderos (o su S y T en las capas equivalentes) caen dentro de los intervalos del 90 %.
-- Lectura de datos, factores geométricos, ley de Archie y recuperación de los cuatro ejemplos.
+- Diez sondeos de campo del USGS (Bisdorf, 2002) con su interpretación publicada: la conductancia longitudinal hasta un cuarto del AB/2 máximo difiere entre 0.3 y 21 %.
+- Lectura de datos, factores geométricos, ley de Archie y recuperación de los cuatro ejemplos sintéticos.
 
 Los valores de referencia están en `tests/referencias.json` y se generan con `tests/generar_referencias.py` (necesita `pip install mpmath pygimli`). `tests/interfaz.js` es una prueba de humo de la página con jsdom. Necesitan Node 18 o más nuevo.
 
@@ -64,12 +65,12 @@ vendor/letras/          Fredoka y Nunito Sans (SIL OFL 1.1)
 
 - Código bajo licencia [MIT](LICENSE).
 - `js/filtro.js`: filtros de Key (2012, doi:10.1190/geo2011-0237.1) y Anderson (1982, doi:10.1145/356012.356014), tomados de [libdlf](https://github.com/emsig/libdlf), bajo [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-- Los ejemplos son sintéticos, generados con el propio modelo directo y ruido conocido.
+- Cuatro ejemplos son sintéticos, generados con el propio modelo directo y ruido conocido. El quinto y `tests/usgs_adrs.json` son lecturas y capas de Bisdorf (2002, USGS Open-File Report 02-0140), de dominio público.
 - Las letras Fredoka y Nunito Sans van en `vendor/letras/` con su licencia SIL OFL 1.1.
 
 ## Límites
 
-Tierra de capas horizontales, homogéneas e isótropas. Contactos inclinados, cuerpos laterales, topografía y anisotropía producen curvas que un modelo 1D no explica o explica con capas engañosas. No se validó contra sondeos de campo publicados con su interpretación. Ninguna inversión reemplaza una perforación.
+Tierra de capas horizontales, homogéneas e isótropas. Contactos inclinados, cuerpos laterales, topografía y anisotropía producen curvas que un modelo 1D no explica o explica con capas engañosas. Se comparó con otra interpretación de sondeos de campo, no con perforaciones. Ninguna inversión reemplaza una perforación.
 
 ## Ver también
 

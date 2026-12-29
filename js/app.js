@@ -214,6 +214,7 @@
       var av = [];
       if (c.coinciden < 3 && c.arranques > 3) av.push("Solo " + c.coinciden + " de " + c.arranques + " arranques llegaron al mejor ajuste: puede haber otros mínimos. Prueba con otro número de capas o revisa los datos.");
       if (!r.suave.alcanzoObjetivo) av.push("El modelo suave no llegó a χ²/N = 1 (quedó en " + r.suave.chi2N.toFixed(2) + "): los datos tienen saltos o ruido mayor que el error que pusiste, o el subsuelo no es 1D.");
+      c.delgadas.forEach(function (q) { av.push(I.textoDelgada(q, sig)); });
       if (c.chi2N > 3) av.push("El ajuste es bastante peor que el error de los datos. Mira los residuos: saltos entre tramos de MN/2 o puntos sueltos suelen indicar efectos laterales o lecturas malas.");
       avisos("r-avisos", av);
       tablaModelo(); tablaBIC(); tablaCorrelacion();
@@ -363,8 +364,9 @@
     c.rho.forEach(function (rho, i) {
       var ult = i === c.n - 1, techo = z, base = ult ? Infinity : z + c.h[i]; z = base;
       var it = X.interpretarCapa(rho, estado.rhow, estado.phimin / 100, estado.phimax / 100), rango = "";
+      var fina = c.delgadas.some(function (q) { return q.i === i; }); if (fina) it = { ventana: it.ventana, compatibles: [], lectura: X.DELGADA };
       if (estado.eq) { var q = estado.eq.capas[i].rho; rango = "<br><small>90 %: " + intervalo(q) + "</small>"; }
-      if (rho >= it.ventana.min && rho <= it.ventana.max && !ult) acuiferos.push({ i: i + 1, techo: techo, base: base, h: c.h[i] });
+      if (rho >= it.ventana.min && rho <= it.ventana.max && !ult && !fina) acuiferos.push({ i: i + 1, techo: techo, base: base, h: c.h[i] });
       filas += "<tr><td>" + (i + 1) + "</td><td class='num'>" + sig(techo) + " – " + (ult ? "…" : sig(base)) + "</td><td class='num'>" + sig(rho) + rango + "</td><td>" + (it.compatibles.join(", ") || "—") + "</td><td>" + it.lectura + "</td></tr>";
     });
     $("t-tabla").innerHTML = "<table><thead><tr><th>Capa</th><th class='num'>Profundidad (m)</th><th class='num'>ρ (Ω·m)</th><th>Compatible con (Loke, 2015)</th><th>Lectura orientativa</th></tr></thead><tbody>" + filas + "</tbody></table>";

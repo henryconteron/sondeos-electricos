@@ -230,13 +230,39 @@ ok(D.alcance([100, 105], [5], "S", 0) === null, "sin contraste no hay distancia 
 
 // ---------------------------------------------------------------- 12. Ejemplos sintéticos de la página
 seccion = "ejemplos";
-Object.keys(X.EJEMPLOS).forEach(function (k) {
+Object.keys(X.EJEMPLOS).filter(function (k) { return !X.EJEMPLOS[k].medido; }).forEach(function (k) {
   var e = X.ejemplo(k), n = e.verdadero.rho.length;
   var r = I.invertirCapas(e, n, { arranques: 10 });
   ok(r.chi2N < 2, k + ": χ²/N " + r.chi2N.toFixed(2));
   cerca(r.rho[0], e.verdadero.rho[0], 0.15, k + ": ρ1");
   cerca(r.rho[n - 1], e.verdadero.rho[n - 1], 0.25, k + ": semiespacio");
 });
+
+// ---------------------------------------------------------------- 13. Sondeos de campo publicados (Bisdorf, 2002, USGS OFR 02-0140)
+seccion = "sondeos del USGS";
+var CAMPO = require(path.join(__dirname, "usgs_adrs.json")).sondeos;
+// Conductancia longitudinal desde la superficie hasta zf: es lo que un sondeo fija mejor en una serie conductora.
+function conductancia(rho, h, zf) { var s = 0, z = 0; for (var i = 0; i <= h.length; i++) { var e = i < h.length ? Math.min(h[i], zf - z) : zf - z; if (e <= 0) break; s += e / rho[i]; z += e; } return s; }
+ok(X.aTexto(X.leer(X.aTexto(X.ejemplo("usgs")), "S", 5)) === X.aTexto(X.leer("AB/2;rho_a\n" + CAMPO["ADRS 101"].campo.map(function (f) { return f.join(";"); }).join("\n"), "S", 5)), "el ejemplo de la página es ADRS 101");
+Object.keys(CAMPO).forEach(function (k) {
+  var c = CAMPO[k], d = X.leer("AB/2;rho_a\n" + c.campo.map(function (f) { return f.join(";"); }).join("\n"), "S", 5);
+  ok(d.medidas.length === c.campo.length && !d.usar.includes(false), k + ": se leen todas las filas");
+  var zf = c.campo[c.campo.length - 1][0] / 4, rho = c.usgs.map(function (f) { return f[1]; }), h = c.usgs.slice(0, -1).map(function (f, i) { return f[0] - (i ? c.usgs[i - 1][0] : 0); });
+  var usgs = conductancia(rho, h, zf), f = D.curva(d.medidas, rho, h), rms = Math.sqrt(f.reduce(function (s, v, i) { var e = Math.log(v / d.obs[i]); return s + e * e; }, 0) / f.length);
+  var o = I.occam(d, {}), propia = conductancia(o.rho, o.h, zf);
+  ok(propia / usgs > 0.75 && propia / usgs < 1.25, k + ": conductancia hasta " + zf.toFixed(0) + " m, " + propia.toFixed(2) + " S contra " + usgs.toFixed(2) + " S del USGS");
+  ok(o.rms * 0.05 < rms + 0.012, k + ": el modelo suave ajusta las lecturas al menos como el del USGS (" + (o.rms * 5).toFixed(1) + " contra " + (100 * rms).toFixed(1) + " %)");
+  informe(k, "S hasta " + zf.toFixed(0) + " m " + propia.toFixed(3) + " S, USGS " + usgs.toFixed(3) + " S; desajuste " + (o.rms * 5).toFixed(1) + " %, USGS " + (100 * rms).toFixed(1) + " %");
+});
+// ADRS 108: el mejor modelo de 6 capas lleva una capa de centímetros a 250 m. Es equivalencia, no un material.
+(function () {
+  var c = CAMPO["ADRS 108"], d = X.leer("AB/2;rho_a\n" + c.campo.map(function (f) { return f.join(";"); }).join("\n"), "S", 5), r = I.invertirCapas(d, 6, {});
+  ok(r.delgadas.length === 1 && r.delgadas[0].que === "S" && r.delgadas[0].h < 0.1 * r.delgadas[0].techo, "capa delgada señalada");
+  var q = r.delgadas[0], h2 = r.h.slice(), rho2 = r.rho.slice(); h2[q.i] = 0.1 * q.techo; rho2[q.i] = h2[q.i] / q.valor;
+  var a = D.curva(d.medidas, r.rho, r.h), b = D.curva(d.medidas, rho2, h2);
+  ok(Math.max.apply(null, a.map(function (v, i) { return Math.abs(b[i] / v - 1); })) < 0.03, "la capa equivalente que dice el aviso da casi la misma curva");
+  ok(I.delgadas([100, 10, 100], [10, 1.1]).length === 0 && I.delgadas([100, 1000, 100], [10, 0.9])[0].que === "T", "límite del décimo y capa resistiva");
+})();
 
 seccion = "listas escritas a mano";
 [["80, 12, 150", [80, 12, 150]], ["80 12 150", [80, 12, 150]], ["80,12,150", [80, 12, 150]], ["80;12", [80, 12]], ["80,5; 12,3", [80.5, 12.3]], ["80,5 12,3", [80.5, 12.3]], ["80.5, 12.3", [80.5, 12.3]], ["", []]]

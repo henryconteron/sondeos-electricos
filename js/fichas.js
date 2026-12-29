@@ -15,6 +15,7 @@
   function equiv() { return capas() ? S().eq : null; }
   function factor(c, k) { return isFinite(c.sdLn[k]) ? Math.exp(c.sdLn[k]) : NaN; }
   function esEj() { return !!S().ej; }
+  function textoEj() { return S().ej === "usgs" ? "Son lecturas reales de un sondeo que publicó el USGS en Nevada (Bisdorf, 2002), puestas para probar la página." : "Son datos de ejemplo, calculados con un modelo y ruido. No son medidas reales."; }
 
   // Color por resistividad, siempre en la misma escala: azul lo que conduce, rojo lo que resiste.
   var ESCALA = [[0, "#2b6fb0"], [1, "#6fbde6"], [1.7, "#a8dcc0"], [2.3, "#ffd980"], [3, "#ee9a55"], [4, "#c0513a"]];
@@ -25,7 +26,8 @@
   // La misma lectura de Datos.interpretarCapa, en dos o tres palabras.
   function corto(rho) { var v = ventana(); return rho < 1 ? "agua salada o arcilla" : rho < v.min ? "arcilla o limo" : rho <= v.max ? "posible acuífero" : rho < 1000 ? "suelo seco o roca alterada" : "roca firme o grava seca"; }
   function ventana() { return Datos.ventanaAcuifero(S().rhow, S().phimin / 100, S().phimax / 100); }
-  function acuiferos() { var c = capas(), v = ventana(); return c ? tramos(c).filter(function (t) { return isFinite(t.b) && t.rho >= v.min && t.rho <= v.max; }) : []; }
+  function fina(t) { var c = capas(); return !!c && c.delgadas.some(function (q) { return q.i === t.i; }); }
+  function acuiferos() { var c = capas(), v = ventana(); return c ? tramos(c).filter(function (t) { return isFinite(t.b) && !fina(t) && t.rho >= v.min && t.rho <= v.max; }) : []; }
 
   // ---------------------------------------------------------------- dibujos
   /* Terreno con sus capas. La profundidad va comprimida para que las capas delgadas se vean.
@@ -119,7 +121,7 @@
       escena: function (o) { return corte(o, function (t) { return sig(t.rho) + " Ω·m"; }); }, ejemplo: esEj,
       resultado: function () {
         var c = capas(), r = S().res; if (!c) return espera("Las capas"); var av = [];
-        if (c.chi2N > 3) av.push("El ajuste es peor que el error de tus datos: revisa puntos sueltos."); if (c.coinciden < 3 && c.arranques > 3) av.push("Pocos intentos llegaron a este resultado: puede haber otro igual de bueno.");
+        if (c.chi2N > 3) av.push("El ajuste es peor que el error de tus datos: revisa puntos sueltos."); if (c.coinciden < 3 && c.arranques > 3) av.push("Pocos intentos llegaron a este resultado: puede haber otro igual de bueno."); if (c.delgadas.length) av.push("La capa " + (c.delgadas[0].i + 1) + " es muy delgada para su profundidad: su espesor y su resistividad no se conocen por separado.");
         return { tit: r.tabla ? "Con tus datos salen" : "Con el número que pediste", valor: String(c.n), u: c.n === 1 ? "capa" : "capas", nota: "El modelo se aparta " + (100 * (Math.exp(c.errorRelativo) - 1)).toFixed(1) + " % de lo medido. El dibujo comprime la profundidad.", aviso: av.join(" ") };
       },
       acciones: { n: function (v) { B.cambiar(function (s) { s.capas = +v; }); } },
@@ -148,7 +150,7 @@
       pregunta: function () { return "¿Qué puede ser cada capa?"; },
       estado: function () { var a = acuiferos(); return { hay: !!capas(), texto: a.length ? "Posible acuífero, " + sig(a[0].a, 2) + " a " + sig(a[0].b, 2) + " m" : "Sin acuífero claro" }; },
       datos: function () { return M.control("agua") + M.et("Porosidad del suelo") + M.dos(M.campo("p0", "Desde", S().phimin, "%"), M.campo("p1", "Hasta", S().phimax, "%")) + M.pista(S().agua ? "Con esto, una arena limpia llena de agua mediría de " + sig(ventana().min, 2) + " a " + sig(ventana().max, 2) + " Ω·m." : "Son valores supuestos. Mide la conductividad del agua en un pozo cercano y divide 10 000 para lo que marque en µS/cm."); },
-      escena: function (o) { return corte(o, function (t) { return corto(t.rho); }); }, ejemplo: esEj,
+      escena: function (o) { return corte(o, function (t) { return fina(t) ? "Muy delgada" : corto(t.rho); }); }, ejemplo: esEj,
       resultado: function () {
         var c = capas(), a = acuiferos(), v = ventana(); if (!c) return { tit: "Una arena llena de esa agua mediría", valor: sig(v.min, 2) + " a " + sig(v.max, 2), u: "Ω·m", clase: "largo", nota: "Con tus lecturas se busca qué capa cae ahí." };
         if (!a.length) return { tit: "El material", vacio: "Sin acuífero claro", nota: "Ninguna capa intermedia cae entre " + sig(v.min, 2) + " y " + sig(v.max, 2) + " Ω·m.", aviso: "Una arcilla y una arena con agua salobre pueden medir igual. Confírmalo con una perforación." };
@@ -194,6 +196,7 @@
       t = M.tabla([["Capa"], ["Profundidad (m)"], ["Resistividad (Ω·m)", 1], ["Factor 1σ", 1], ["Espesor (m)", 1], ["Factor 1σ", 1]], tramos(c).map(function (z) { var ult = !isFinite(z.b); return [z.i + 1, ult ? "desde " + sig(z.a) : sig(z.a) + " a " + sig(z.b), sig(z.rho), "×÷ " + sig(factor(c, z.i)), ult ? "—" : sig(z.h), ult ? "—" : "×÷ " + sig(factor(c, c.n + z.i))]; }));
       sec.push({ t: "Las capas", html: M.figura(corte(M.caja(ancho, 360), function (z) { return sig(z.rho) + " Ω·m"; }), "Azul: conduce la corriente. Rojo: se resiste. La profundidad va comprimida y los electrodos no están a escala.") + t.html + "<p class='nota'>Ajuste: χ²/N = " + c.chi2N.toFixed(2) + ", desajuste medio de " + (100 * (Math.exp(c.errorRelativo) - 1)).toFixed(1) + " %" + (c.tipo ? ", curva tipo " + esc(c.tipo) : "") + ".</p>", txt: t.txt.concat(["Ajuste: χ²/N = " + c.chi2N.toFixed(2)]) });
       refs.push("Marquardt", "Pekeris", "Koefoed", "Key"); if (S().res.tabla) refs.push("Schwarz");
+      c.delgadas.forEach(function (q) { rev.push(Inversion.textoDelgada(q, sig)); });
       if (c.chi2N <= 2) bien.push("El modelo explica las lecturas dentro de su error (χ²/N = " + c.chi2N.toFixed(2) + ")."); else rev.push("El ajuste es peor que el error de las lecturas (χ²/N = " + c.chi2N.toFixed(2) + "): puede haber lecturas malas o efectos laterales.");
       if (c.coinciden < 3 && c.arranques > 3) rev.push("Solo " + c.coinciden + " de " + c.arranques + " intentos llegaron a este resultado."); if (!S().res.suave.alcanzoObjetivo) rev.push("El modelo suave no llegó a explicar los datos con el error de " + sig(S().error) + " %.");
       sup.push("Las capas son planas, parejas y se extienden mucho hacia los lados.", "Cada lectura tiene un error de " + sig(S().error) + " %, salvo las que traen el suyo."); fal.push("Una perforación o un pozo cercano para saber qué material es cada capa.", "Otro sondeo en otra dirección, para ver si las capas son planas.");
@@ -204,7 +207,7 @@
       if (q.capas.some(function (k) { return k.rhoLibre || k.hLibre; })) rev.push("Algún intervalo llega al límite de búsqueda: ahí el valor no lo fijan los datos.");
     } else if (c && c.n > 1) fal.push("Los intervalos de La certeza todavía se están calculando.");
     if (c) {
-      t = M.tabla([["Capa"], ["Resistividad (Ω·m)", 1], ["Lectura orientativa"]], tramos(c).map(function (z) { return [z.i + 1, sig(z.rho), Datos.interpretarCapa(z.rho, S().rhow, S().phimin / 100, S().phimax / 100).lectura]; }));
+      t = M.tabla([["Capa"], ["Resistividad (Ω·m)", 1], ["Lectura orientativa"]], tramos(c).map(function (z) { return [z.i + 1, sig(z.rho), fina(z) ? Datos.DELGADA : Datos.interpretarCapa(z.rho, S().rhow, S().phimin / 100, S().phimax / 100).lectura]; }));
       sec.push({ t: "El material", html: "<p>Una arena limpia y llena de agua de " + sig(S().rhow) + " Ω·m mediría de " + sig(ventana().min, 2) + " a " + sig(ventana().max, 2) + " Ω·m.</p>" + t.html, txt: t.txt }); refs.push("Archie", "Loke");
       sup.push((S().agua ? "El agua del sitio mide " : "El agua del sitio mide, sin haberla medido, ") + sig(S().rhow) + " Ω·m y la porosidad va de " + sig(S().phimin) + " a " + sig(S().phimax) + " %."); if (!S().agua) fal.push("La resistividad del agua, medida en un pozo o vertiente.");
     }
@@ -212,7 +215,7 @@
       var p = plan(), z = llega(), dl = M.dl([["Capa buscada", "a " + sig(p.z) + " m"], ["Resistividad encima", sig(p.r1) + " Ω·m"], ["Resistividad de la capa", sig(p.r2) + " Ω·m"], [eje() + " mínimo", z ? sig(z, 2) + " m" : "no se notaría"]]); if (z) cif.push(["planear", "Abrir " + eje() + " hasta", sig(z, 2), "m o más"]);
       sec.push({ t: "Para planear", html: dl.html + "<p class='nota'>Distancia desde la que la capa cambia la curva 10 %. Es un criterio propio y conviene seguir con varias lecturas más allá.</p>", txt: dl.txt }); sup.push("Para planear se supone una sola capa encima de la buscada."); refs.push("Koefoed");
     }
-    var ej = S().ej; return { nombre: "Sondeo eléctrico", tipo: "Informe de sondeo eléctrico vertical", ejemplo: ej ? ej === "practica" ? "Son datos de práctica, calculados con un modelo y ruido." : "Son datos de ejemplo, calculados con un modelo y ruido. No son medidas reales." : "", cifras: cif, secciones: sec, bien: bien, revisar: rev, supuesto: sup, falta: fal, refs: M.referencias(Metodologia.HTML, refs), pie: "Hecho con Sondeos eléctricos. Es una interpretación con capas planas; no reemplaza una perforación." };
+    var ej = S().ej; return { nombre: "Sondeo eléctrico", tipo: "Informe de sondeo eléctrico vertical", ejemplo: ej ? ej === "practica" ? "Son datos de práctica, calculados con un modelo y ruido." : textoEj() : "", cifras: cif, secciones: sec, bien: bien, revisar: rev, supuesto: sup, falta: fal, refs: M.referencias(Metodologia.HTML, refs), pie: "Hecho con Sondeos eléctricos. Es una interpretación con capas planas; no reemplaza una perforación." };
   }
 
   function cp(k) { return function (x) { B.planear(function (p) { p[k] = x; }); }; }
@@ -225,6 +228,6 @@
       r1: { et: "Resistividad de lo que hay encima", u: "Ω·m", min: 1, max: 10000, base: 80, log: true, tope: [0.1, 1e6], leer: function () { return plan().r1; }, poner: cp("r1") },
       r2: { et: "Resistividad de esa capa", u: "Ω·m", min: 1, max: 10000, base: 400, log: true, tope: [0.1, 1e6], leer: function () { return plan().r2; }, poner: cp("r2") }
     },
-    hayDatos: function () { return usadas().length > 0 || planListo(); }, ejemplo: { es: esEj, abrir: B.ejemplo, texto: "Son datos de ejemplo, calculados con un modelo y ruido. No son medidas reales." }, informe: informe
+    hayDatos: function () { return usadas().length > 0 || planListo(); }, ejemplo: { es: esEj, abrir: B.ejemplo, get texto() { return textoEj(); } }, informe: informe
   });
 })();

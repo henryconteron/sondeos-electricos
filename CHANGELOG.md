@@ -9,6 +9,8 @@ Lo más reciente va primero. En negrita, lo que puede cambiar un resultado anter
 - Cambiar los datos durante el muestreo de La certeza ya no deja su botón bloqueado, y muestrear durante la inversión ya no la deja «calculando» para siempre.
 - Si la inversión falla, no queda en pantalla el modelo anterior.
 - La porosidad va de 1 a 60 % y la resistividad del agua de 0,05 a 10 000 Ω·m; si un valor está fuera, el campo muestra el que se usa.
+- **Una capa muy delgada para su profundidad ya no se lee como un material.** El sondeo solo fija su conductancia o su resistencia: la página lo avisa, da un par equivalente y no la cuenta como posible acuífero.
+- Nuevo ejemplo con lecturas de campo del USGS (Bisdorf, 2002) y comparación de diez sondeos con la interpretación que publicó ese informe, en Cómo se calcula.
 - Un enlace ya no pisa lo que tienes guardado: si hay trabajo tuyo, se abre aparte, solo en esa pestaña, y «Guardar como mío» lo deja como propio. Funciona también con la página ya abierta, y «atrás» y «adelante» devuelven lo que tocaba.
 - Una dirección dañada ya no impide abrir la página.
 - Un número escrito a medias en una ficha, como `1 2` o `0x10`, se rechaza en vez de leerse como otro.

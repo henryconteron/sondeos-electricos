@@ -208,10 +208,18 @@
     aluvial: { nombre: "Sintético: arcilla, acuífero aluvial y roca (tipo HA)", arreglo: "S", rho: [80, 12, 150, 2000], h: [2, 6, 25], smax: 300, ruido: 0.03, semilla: 3 },
     saprolito: { nombre: "Sintético: suelo, roca meteorizada y roca fresca (tipo H)", arreglo: "S", rho: [400, 45, 3000], h: [3, 18], smax: 200, ruido: 0.03, semilla: 5 },
     salino: { nombre: "Sintético: duna, agua dulce y agua salada (tipo KQ)", arreglo: "S", rho: [600, 900, 40, 1.5], h: [1.5, 6, 12], smax: 300, ruido: 0.03, semilla: 9 },
-    wenner: { nombre: "Sintético Wenner: suelo, grava y arcilla (tipo K)", arreglo: "W", rho: [60, 450, 25], h: [1.5, 5], smax: 80, ruido: 0.025, semilla: 13 }
+    wenner: { nombre: "Sintético Wenner: suelo, grava y arcilla (tipo K)", arreglo: "W", rho: [60, 450, 25], h: [1.5, 5], smax: 80, ruido: 0.025, semilla: 13 },
+    // Lecturas de campo, de dominio público: Bisdorf (2002), sondeo ADRS 101. AB/2 en m y resistividad aparente en Ω·m; el informe no dice el MN/2 de cada lectura.
+    usgs: { nombre: "Medido: ADRS 101, desierto de Amargosa, Nevada (USGS)", arreglo: "S", medido: true, error: 0.05,
+      campo: "0.91 860,1.22 1060,1.83 950,2.44 870,3.05 798,3.05 702,4.27 375,6.1 170,9.14 75,12.19 67,18.29 67,24.38 72,30.48 77,30.48 72,42.67 77,60.96 67,91.44 60,121.92 51,91.44 54,121.92 51,182.88 49,243.84 46.5,304.8 45,304.8 46,426.72 46,609.6 49,914.4 54,914.4 54,1219.2 58,1828.8 65,2438.4 89" }
   };
   function ejemplo(clave) {
     var e = EJEMPLOS[clave], r = azar(e.semilla), med;
+    if (e.medido) {
+      var l = e.campo.split(",").map(function (x) { return x.split(" ").map(Number); });
+      return { medidas: l.map(function (x) { return { arreglo: "S", s: x[0], b: 0 }; }), obs: l.map(function (x) { return x[1]; }),
+        err: l.map(function () { return e.error; }), usar: l.map(function () { return true; }), nombre: e.nombre, arreglo: e.arreglo };
+    }
     if (e.arreglo === "W") { med = []; [0.5, 0.75, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80].forEach(function (a) { if (a <= e.smax) med.push({ arreglo: "W", s: a }); }); }
     else med = distanciasCampo(e.smax);
     var lim = D.curva(med, e.rho, e.h);
@@ -234,6 +242,7 @@
   function ventanaAcuifero(rhow, phiMin, phiMax) {
     return { min: archie(rhow, phiMax, 1.3), max: archie(rhow, phiMin, 2.0) };
   }
+  var DELGADA = "Muy delgada para su profundidad: el sondeo no fija su resistividad, así que no se puede leer su material.";
   function interpretarCapa(rho, rhow, phiMin, phiMax) {
     var v = ventanaAcuifero(rhow, phiMin, phiMax), compatibles = RANGOS.filter(function (r) { return rho >= r.min && rho <= r.max && !r.nota; }).map(function (r) { return r.nombre; });
     var lectura;
@@ -246,6 +255,6 @@
   }
 
   var X = { leer: leer, filasAnteriores: filasAnteriores, aTexto: aTexto, segmentos: segmentos, ejemplo: ejemplo, EJEMPLOS: EJEMPLOS, distanciasCampo: distanciasCampo,
-    RANGOS: RANGOS, archie: archie, ventanaAcuifero: ventanaAcuifero, interpretarCapa: interpretarCapa, numero: numero, listaNumeros: listaNumeros };
+    RANGOS: RANGOS, archie: archie, ventanaAcuifero: ventanaAcuifero, interpretarCapa: interpretarCapa, DELGADA: DELGADA, numero: numero, listaNumeros: listaNumeros };
   if (typeof module !== "undefined" && module.exports) module.exports = X; else root.Datos = X;
 })(this);

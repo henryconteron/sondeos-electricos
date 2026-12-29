@@ -211,6 +211,26 @@
   }
 
   /* Incertidumbre linealizada: C = (JᵀJ)⁻¹ (J escalado por σ); si chi²/(N−M) > 1 se multiplica por ese factor. */
+  /* Capas intermedias con menos de un décimo de la profundidad de su techo: la curva solo fija su
+     conductancia S = h/ρ (si conduce más que las vecinas) o su resistencia T = h·ρ (si conduce menos),
+     no su espesor ni su resistividad por separado (Maillet, 1947). El décimo es un criterio propio. */
+  function delgadas(rho, h) {
+    var techo = 0, lista = [];
+    h.forEach(function (e, i) {
+      if (i > 0 && e < 0.1 * techo) {
+        var conduce = rho[i] < Math.sqrt(rho[i - 1] * rho[i + 1]);
+        lista.push({ i: i, techo: techo, h: e, rho: rho[i], que: conduce ? "S" : "T", valor: conduce ? e / rho[i] : e * rho[i] });
+      }
+      techo += e;
+    });
+    return lista;
+  }
+  function textoDelgada(q, sig) {
+    var h = 0.1 * q.techo, otra = q.que === "S" ? h / q.valor : q.valor / h;
+    return "La capa " + (q.i + 1) + " sale muy delgada para su profundidad (" + sig(q.h) + " m a " + sig(q.techo) + " m). El sondeo solo fija su " +
+      (q.que === "S" ? "conductancia, espesor entre resistividad (" + sig(q.valor) + " S)" : "resistencia, espesor por resistividad (" + sig(q.valor) + " Ω·m²)") +
+      ": " + sig(h) + " m de " + sig(otra) + " Ω·m darían casi la misma curva. No leas su resistividad como la de un material.";
+  }
   function resumen(P, p, n, r) {
     var f = respuestaLn(P, p, n), J = jacobiano(P, p, n, f), M = p.length, A = ceros(M, M);
     for (var i = 0; i < P.N; i++) for (var a = 0; a < M; a++) for (var b = 0; b < M; b++) A[a][b] += J[i][a] * J[i][b];
@@ -228,6 +248,7 @@
     r.condicion = Math.max.apply(null, e.valores) / Math.max(1e-300, Math.min.apply(null, e.valores));
     r.dz = D.darZarrouk(r.rho || aModelo(p, n).rho, r.h || aModelo(p, n).h);
     r.tipo = D.tipoCurva(r.rho || aModelo(p, n).rho);
+    r.delgadas = delgadas(r.rho || aModelo(p, n).rho, r.h || aModelo(p, n).h);
     return r;
   }
 
@@ -455,7 +476,7 @@
   }
 
   var I = { ejecutar: ejecutar, preparar: preparar, aModelo: aModelo, aParametros: aParametros, limites: limites, lm: lm,
-    invertirCapas: invertirCapas, elegirCapas: elegirCapas, occam: occam, metropolis: metropolis, equivalencia: equivalencia,
+    invertirCapas: invertirCapas, delgadas: delgadas, textoDelgada: textoDelgada, elegirCapas: elegirCapas, occam: occam, metropolis: metropolis, equivalencia: equivalencia,
     resolver: resolver, propios: propios, seudoinversa: seudoinversa, percentil: percentil, azar: azar, normal: normal, chi2De: chi2De };
   if (typeof module !== "undefined" && module.exports) module.exports = I; else root.Inversion = I;
 })(this);
