@@ -2,7 +2,7 @@
 
 Lo más reciente va primero. En negrita, lo que puede cambiar un resultado anterior.
 
-## Sin publicar
+## 2026-12-29
 
 - La página abre sin conexión después de la primera visita y se puede instalar en el celular o en el computador.
 - Se incorpora `geo-nucleo` 0.3.0. **En el modelo directo, «,5» vale medio y los huecos de una lista ya no se saltan.** Se rechaza «1.200,5» como lista ambigua. Para dos resistividades usa «1200; 5». Comprueba los espesores de planes antiguos, que guardan valores numéricos.
