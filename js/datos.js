@@ -4,16 +4,8 @@
   var D = (typeof module !== "undefined" && module.exports) ? require("./directo.js") : root.Directo;
   var N = (typeof module !== "undefined" && module.exports) ? require("../vendor/nucleo/nucleo.js") : root.Nucleo;
 
-  function numero(t) { return N.numero(String(t === undefined || t === null ? "" : t).replace(/\s/g, "")); }
-
-  /* Lista escrita a mano: «80, 12, 150», «80 12 150», «80,5; 12,3» u «80,5 12,3». La coma es decimal si otro signo separa.
-     Si se mezclan los dos usos («80,5, 12,3») no se adivina: da NaN. */
-  function listaNumeros(texto) {
-    var t = String(texto || "").trim();
-    if (!/[;\n]/.test(t) && /,\s/.test(t) && /\d,\d/.test(t)) return [NaN];
-    var sep = /[;\n]/.test(t) ? /[;\n]+/ : /,\s|,$/.test(t) || !/\s/.test(t) ? /\s*,\s*|\s+/ : /\s+/;
-    return t.split(sep).filter(function (x) { return x.trim(); }).map(numero);
-  }
+  // La lectura histórica de filas excluidas se mantiene aparte en numeroAnterior.
+  var numero = N.numero, listaNumeros = N.lista;
 
   /* Columnas reconocidas por su encabezado (sin distinguir mayúsculas ni tildes). */
   var NOMBRES = [
@@ -63,22 +55,49 @@
   /* texto: CSV o tabla pegada. arreglo: "S" o "W". errDefecto: error relativo en % para filas sin error.
      Devuelve {medidas, obs, err, usar, avisos, columnas}. */
   function leer(texto, arreglo, errDefecto) {
-    var avisos = [], lineas = String(texto || "").split(/\r?\n/).map(function (l) { return l.replace(/#.*$/, "").trim(); }).filter(Boolean);
-    if (!lineas.length) return { medidas: [], obs: [], err: [], usar: [], avisos: ["No hay datos."] };
+    return analizar(texto, arreglo, errDefecto, false);
+  }
+
+  // Los estados anteriores solo guardaban índices después de ordenar. Reconstruir aquel orden
+  // para identificar las filas originales. Ninguna magnitud antigua se entrega a la inversión.
+  function filasAnteriores(texto, arreglo, errDefecto) {
+    return analizar(texto, arreglo, errDefecto, true).filas;
+  }
+
+  function numeroAnterior(t) {
+    var v = String(t == null ? "" : t).replace(/\s/g, "").replace(/^[−–]/, "-");
+    return /^[+-]?(\d+([.,]\d*)?|[.,]\d+)(e[+-]?\d+)?$/i.test(v) ? Number(v.replace(",", ".")) : NaN;
+  }
+
+  function analizar(texto, arreglo, errDefecto, anterior) {
+    var convertir = anterior ? numeroAnterior : numero;
+    var avisos = [], lineas = [], filas = [];
+    var out = { medidas: [], obs: [], err: [], usar: [], avisos: avisos, filas: [] };
+    String(texto || "").split(/\r\n?|\n/).forEach(function (l, i) {
+      var t = l.replace(/#.*$/, "");
+      if (!t.trim()) return;
+      lineas.push(anterior ? t.trim() : t.replace(/^[^\S\t]+|[^\S\t]+$/g, ""));
+      filas.push(i + 1);
+    });
+    if (!lineas.length) { avisos.push("No hay datos."); return out; }
     var l0 = lineas[0], sep;
     if (/;/.test(l0)) sep = ";";
     else if (/\t/.test(l0)) sep = "\t";
     else if (/,/.test(l0) && !l0.trim().split(/\s+/).every(function (t) { return /^-?\d+(,\d+)?$/.test(t); })) sep = ",";
     else sep = /\s+/;
     var partir = function (l) { return l.split(sep).map(function (x) { return x.trim(); }); };
-    var primera = partir(lineas[0]), cabecera = primera.some(function (c) { return isNaN(numero(c)); });
-    var cols = {};
+    var primera = partir(lineas[0]), cols = {};
+    var noNumerica = primera.some(function (c) { return isNaN(convertir(c)); });
+    // Un dato inválido no convierte toda la primera fila en un encabezado.
+    var cabecera = noNumerica && (anterior || primera.every(function (c) {
+      return !/^[+−–-]?(?:\d|[.,]\d)/.test(c);
+    }));
     if (cabecera) {
       primera.forEach(function (c, i) {
         var n = normalizarNombre(c);
         for (var k = 0; k < NOMBRES.length; k++) if (NOMBRES[k][1].test(n) && cols[NOMBRES[k][0]] === undefined) { cols[NOMBRES[k][0]] = i; break; }
       });
-      lineas = lineas.slice(1);
+      lineas = lineas.slice(1); filas.shift();
     } else {
       var nc = primera.length;
       if (arreglo === "W") { cols.a = 0; cols.obs = 1; if (nc >= 3) cols.err = 2; }
@@ -86,7 +105,7 @@
       else { cols.s = 0; cols.b = 1; cols.obs = 2; if (nc >= 4) cols.err = 3; }
     }
     if (arreglo === "W" && cols.a === undefined && cols.s !== undefined) cols.a = cols.s;
-    var out = { medidas: [], obs: [], err: [], usar: [], avisos: avisos, columnas: cols };
+    out.columnas = cols;
     var distancia = arreglo === "W" ? cols.a : (cols.s !== undefined ? cols.s : cols.ab);
     if (distancia === undefined) { avisos.push(arreglo === "W" ? "Falta la columna de la separación a." : "Falta la columna AB/2."); return out; }
     var tieneRho = cols.obs !== undefined, tieneVI = cols.V !== undefined && cols.I !== undefined, tieneR = cols.R !== undefined;
@@ -108,42 +127,48 @@
     var colB = arreglo === "W" ? undefined : (cols.b !== undefined ? cols.b : cols.mn), uB = cabecera && colB !== undefined ? unidadDe(entreParentesis(primera[colB]), "L") : null;
     var fB = uB ? uB.factor : fS;
     if (fS !== 1 || fB !== 1) avisos.push("Las distancias están en " + (uS ? uS.nombre : uB.nombre) + (uS && uB && uS.nombre !== uB.nombre ? " y " + uB.nombre : "") + ": se convirtieron a metros.");
-    [distancia, cols.obs].forEach(function (k) {
+    if (!anterior) [distancia, cols.obs].forEach(function (k) {
       if (k === undefined) return;
       var celdas = lineas.map(function (l) { return partir(l)[k]; }), val = celdas.map(numero);
       celdas.forEach(function (c, i) {
-        if (pareceMiles(c, [val[i - 1], val[i + 1]])) avisos.push("Fila " + (i + 1) + ": «" + c + "» se leyó como " + val[i] + ". Si es " + Math.round(val[i] * 1000) + ", escríbelo sin separador de miles.");
+        if (pareceMiles(c, [val[i - 1], val[i + 1]])) avisos.push("Fila " + filas[i] + ": «" + c + "» se leyó como " + val[i] + ". Si es " + Math.round(val[i] * 1000) + ", escríbelo sin separador de miles.");
       });
     });
     var sinMN = 0, descartadas = 0;
+    function omitir(k, motivo) {
+      if (!anterior && descartadas < 5) avisos.push("Fila " + filas[k] + " omitida. " + motivo);
+      descartadas++;
+    }
     lineas.forEach(function (l, k) {
-      var c = partir(l), s = numero(c[distancia]);
-      s *= fS;
+      var c = partir(l), s = convertir(c[distancia]) * fS;
       if (arreglo !== "W" && cols.s === undefined && cols.ab !== undefined) s = s / 2;
-      var b = arreglo === "W" ? 0 : (cols.b !== undefined ? numero(c[cols.b]) : (cols.mn !== undefined ? numero(c[cols.mn]) / 2 : NaN)) * fB;
-      if (!(s > 0)) { descartadas++; return; }
+      var b = arreglo === "W" ? 0 : (cols.b !== undefined ? convertir(c[cols.b]) : (cols.mn !== undefined ? convertir(c[cols.mn]) / 2 : NaN)) * fB;
+      if (!(s > 0) || (!anterior && !isFinite(s))) { omitir(k, "Revisa la separación de los electrodos."); return; }
+      if (!anterior && colB !== undefined && c[colB] && !isFinite(b)) { omitir(k, "Revisa MN/2."); return; }
       var med = arreglo === "W" ? { arreglo: "W", s: s } : { arreglo: "S", s: s, b: b > 0 ? b : 0 };
-      if (arreglo !== "W" && !(b > 0)) sinMN++;
-      if (med.b >= med.s) { avisos.push("Fila " + (k + 1) + ": MN/2 no puede ser mayor o igual que AB/2; se omite."); return; }
-      var rho = NaN;
-      if (tieneRho) rho = numero(c[cols.obs]);
+      if (med.b >= med.s) { omitir(k, "MN/2 no puede ser mayor o igual que AB/2."); return; }
+      var rho = tieneRho ? convertir(c[cols.obs]) : NaN;
       if (!(rho > 0)) {
-        var R = tieneR ? numero(c[cols.R]) : (tieneVI ? numero(c[cols.V]) / numero(c[cols.I]) : NaN);
+        var corriente = tieneVI ? convertir(c[cols.I]) : NaN;
+        if (!anterior && !tieneR && corriente === 0) { omitir(k, "La corriente no puede ser cero."); return; }
+        var R = tieneR ? convertir(c[cols.R]) : (tieneVI ? convertir(c[cols.V]) / corriente : NaN);
         R = falta ? NaN : R * factorR;
         var K = arreglo === "W" ? D.factorWenner(s) : (b > 0 ? D.factorSchlumberger(s, b) : NaN);
-        if (!(K > 0) && R > 0) { avisos.push("Fila " + (k + 1) + ": para calcular rho_a desde V e I hace falta MN/2."); return; }
+        if (!(K > 0) && R > 0) { omitir(k, "Para calcular rho_a desde V e I hace falta MN/2."); return; }
         rho = K * R;
       }
-      if (!(rho > 0)) { descartadas++; return; }
-      var e = cols.err !== undefined ? numero(c[cols.err]) : NaN;
+      if (!(rho > 0) || (!anterior && !isFinite(rho))) { omitir(k, "Revisa la resistividad o las medidas de tensión y corriente."); return; }
+      if (arreglo !== "W" && !(b > 0)) sinMN++;
+      var e = cols.err !== undefined ? convertir(c[cols.err]) : NaN;
+      out.filas.push(filas[k]);
       out.medidas.push(med); out.obs.push(rho); out.err.push((e > 0 ? e : errDefecto) / 100); out.usar.push(true);
     });
-    if (descartadas) avisos.push(descartadas + " filas sin números válidos se omitieron.");
+    if (descartadas > 5) avisos.push("Se omitieron otras " + (descartadas - 5) + " filas inválidas.");
     if (sinMN && arreglo !== "W") avisos.push("Sin MN/2 en " + sinMN + " filas: se modelan como Schlumberger ideal (MN muy pequeño frente a AB).");
     if (out.medidas.length && out.medidas.length < 6) avisos.push("Con menos de 6 puntos la inversión queda muy poco restringida.");
     // Orden por distancia (estable dentro de cada MN).
     var idx = out.medidas.map(function (_, i) { return i; }).sort(function (i, j) { return out.medidas[i].s - out.medidas[j].s || (out.medidas[i].b || 0) - (out.medidas[j].b || 0); });
-    ["medidas", "obs", "err", "usar"].forEach(function (k) { out[k] = idx.map(function (i) { return out[k][i]; }); });
+    ["medidas", "obs", "err", "usar", "filas"].forEach(function (k) { out[k] = idx.map(function (i) { return out[k][i]; }); });
     return out;
   }
 
@@ -220,7 +245,7 @@
     return { compatibles: compatibles, lectura: lectura, ventana: v };
   }
 
-  var X = { leer: leer, aTexto: aTexto, segmentos: segmentos, ejemplo: ejemplo, EJEMPLOS: EJEMPLOS, distanciasCampo: distanciasCampo,
+  var X = { leer: leer, filasAnteriores: filasAnteriores, aTexto: aTexto, segmentos: segmentos, ejemplo: ejemplo, EJEMPLOS: EJEMPLOS, distanciasCampo: distanciasCampo,
     RANGOS: RANGOS, archie: archie, ventanaAcuifero: ventanaAcuifero, interpretarCapa: interpretarCapa, numero: numero, listaNumeros: listaNumeros };
   if (typeof module !== "undefined" && module.exports) module.exports = X; else root.Datos = X;
 })(this);

@@ -9,8 +9,10 @@
   function eje() { return W() ? "a" : "AB/2"; }
   function medidas() { var d = S().datos; return d ? d.medidas.map(function (m, i) { return { s: m.s, b: m.b || 0, v: d.obs[i], usar: d.usar[i], i: i }; }) : []; }
   function usadas() { return medidas().filter(function (m) { return m.usar; }); }
-  function capas() { return S().res ? S().res.capas : null; }
+  // Mientras se recalcula no hay capas: las anteriores salen de otros datos.
+  function capas() { return S().res && B.vigente() ? S().res.capas : null; }
   function tramos(c) { var z = 0; return c.rho.map(function (r, i) { var a = z; z = i < c.rho.length - 1 ? z + c.h[i] : Infinity; return { i: i, a: a, b: z, rho: r, h: c.h[i] }; }); }
+  function equiv() { return capas() ? S().eq : null; }
   function factor(c, k) { return isFinite(c.sdLn[k]) ? Math.exp(c.sdLn[k]) : NaN; }
   function esEj() { return !!S().ej; }
 
@@ -125,16 +127,16 @@
     },
     certeza: {
       nombre: "La certeza", da: "Cuánto pueden variar las capas", panel: "equivalencia", banda: "Miles de modelos que explican los datos casi igual de bien.",
-      alAbrir: function () { var c = capas(); if (c && c.n > 1 && !S().eq && !B.muestreando()) B.muestrear(); },
+      alAbrir: function () { var c = capas(); if (c && c.n > 1 && !equiv() && !B.muestreando()) B.muestrear(); },
       pregunta: function () { return "¿Qué tan seguro es?"; },
-      estado: function () { var q = S().eq, c = capas(); if (!q || !c) return { hay: false }; var k = q.capas[c.n - 2].base; return { hay: true, texto: "Fondo entre " + sig(k.p05, 2) + " y " + sig(k.p95, 2) + " m" }; },
+      estado: function () { var q = equiv(), c = capas(); if (!q || !c) return { hay: false }; var k = q.capas[c.n - 2].base; return { hay: true, texto: "Fondo entre " + sig(k.p05, 2) + " y " + sig(k.p95, 2) + " m" }; },
       datos: function () {
-        var q = S().eq; return M.et("Capas distintas pueden dar la misma curva. Se prueban miles de modelos y se mira entre qué valores se mueven los que también sirven.") +
+        var q = equiv(); return M.et("Capas distintas pueden dar la misma curva. Se prueban miles de modelos y se mira entre qué valores se mueven los que también sirven.") +
           (q ? "<div class='f-lista'>" + q.capas.slice(0, -1).map(function (k, i) { return "<div class='f-dato'><b>" + sig(k.base.p05, 2) + " a " + sig(k.base.p95, 2) + " m</b><span>fondo de la capa " + (i + 1) + ", " + define(k.base) + "</span></div>"; }).join("") + "</div>" : "");
       },
-      escena: function (o) { var q = S().eq; return corte(o, function (t) { return q ? sig(q.capas[t.i].rho.p05, 2) + " a " + sig(q.capas[t.i].rho.p95, 2) + " Ω·m" : sig(t.rho) + " Ω·m"; }, function (p) { if (q) { p.bandas = q.capas.slice(0, -1).map(function (k) { return { z0: k.base.p05, z1: k.base.p95 }; }); p.hasta = q.capas[q.capas.length - 2].base.p95 * 1.25; } }); }, ejemplo: esEj,
+      escena: function (o) { var q = equiv(); return corte(o, function (t) { return q ? sig(q.capas[t.i].rho.p05, 2) + " a " + sig(q.capas[t.i].rho.p95, 2) + " Ω·m" : sig(t.rho) + " Ω·m"; }, function (p) { if (q) { p.bandas = q.capas.slice(0, -1).map(function (k) { return { z0: k.base.p05, z1: k.base.p95 }; }); p.hasta = q.capas[q.capas.length - 2].base.p95 * 1.25; } }); }, ejemplo: esEj,
       resultado: function () {
-        var c = capas(), q = S().eq; if (!c) return espera("La certeza"); if (c.n < 2) return { tit: "La certeza", vacio: "Una sola capa", nota: "No hay fondos que comparar." };
+        var c = capas(), q = equiv(); if (!c) return espera("La certeza"); if (c.n < 2) return { tit: "La certeza", vacio: "Una sola capa", nota: "No hay fondos que comparar." };
         if (!q) return { tit: "La certeza", vacio: B.muestreando() ? "Probando modelos…" : "Sin calcular", nota: "Tarda unos segundos." };
         var k = q.capas[c.n - 2].base, mal = q.capas.slice(0, -1).filter(function (z) { return z.base.p95 / z.base.p05 >= 3; }).length;
         return { tit: "La última capa empieza entre", valor: sig(k.p05, 2) + " y " + sig(k.p95, 2), u: "m", clase: "largo", nota: "En 9 de cada 10 modelos que explican tus datos.", aviso: mal ? "Algún fondo puede variar más del triple: los datos casi no lo fijan." : "" };
@@ -179,7 +181,7 @@
 
   // ---------------------------------------------------------------- informe
   function informe(ancho) {
-    var c = capas(), q = S().eq, l = medidas(), u = usadas(), cif = [], sec = [], sup = [], fal = [], rev = [], bien = [], refs = [], t, a = acuiferos();
+    var c = capas(), q = equiv(), l = medidas(), u = usadas(), cif = [], sec = [], sup = [], fal = [], rev = [], bien = [], refs = [], t, a = acuiferos();
     if (c && c.n > 1 && !q && !B.muestreando() && !B.calculando()) setTimeout(B.muestrear, 0);
     if (u.length) cif.push(["medidas", "Lecturas", String(u.length), ""]);
     if (c) { cif.push(["capas", "Capas", String(c.n), ""]); if (c.n > 1) cif.push(["capas", "Última capa desde", sig(tramos(c)[c.n - 1].a, 2), "m"]); if (a.length) cif.push(["material", "Posible acuífero", sig(a[0].a, 2) + " a " + sig(a[0].b, 2), "m"]); }

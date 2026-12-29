@@ -25,13 +25,31 @@
   // ---------------------------------------------------------------- estado
   var estado = { arreglo: "S", error: 3, texto: "", excluidos: [], capas: 0, rhow: 25, phimin: 20, phimax: 40, agua: false, ej: "", plan: null,
     datos: null, res: null, modelo: null, prueba: null, eq: null };
+  // Las exclusiones se refieren a las líneas del texto, no a las posiciones tras filtrar y ordenar.
+  var avisoExclusiones = "";
+  function filasExcluidas() {
+    var d = estado.datos;
+    return d && d.filas ? estado.excluidos.map(function (i) { return d.filas[i]; }).filter(Number.isInteger) : [];
+  }
+  function restaurarExclusiones(d, guardadas) {
+    var anteriores = Array.isArray(estado.excluidos) ? estado.excluidos : [];
+    if (!Array.isArray(guardadas)) {
+      var orden = anteriores.length ? X.filasAnteriores(estado.texto, estado.arreglo, estado.error) : [];
+      guardadas = anteriores.map(function (i) { return Number.isInteger(i) ? orden[i] : null; });
+    }
+    var buscadas = new Set(guardadas);
+    estado.excluidos = [];
+    (d.filas || []).forEach(function (fila, i) {
+      if (buscadas.delete(fila)) estado.excluidos.push(i);
+    });
+    if (buscadas.size) avisoExclusiones = "Una o más filas excluidas ya no son válidas. No se excluyeron otras en su lugar. Revisa las medidas.";
+  }
   function guardar() {
-    try {
-      localStorage.setItem(CLAVE, JSON.stringify({ arreglo: estado.arreglo, error: estado.error, texto: estado.texto, excluidos: estado.excluidos, v: 2, agua: estado.agua, ej: estado.ej, plan: estado.plan,
-        capas: estado.capas, rhow: estado.rhow, phimin: estado.phimin, phimax: estado.phimax }));
-    } catch (e) { /* sin almacenamiento */ }
+    Marco.guardarEn(CLAVE, JSON.stringify({ arreglo: estado.arreglo, error: estado.error, texto: estado.texto, excluidos: estado.excluidos, filasExcluidas: filasExcluidas(), v: 2, agua: estado.agua, ej: estado.ej, plan: estado.plan,
+      capas: estado.capas, rhow: estado.rhow, phimin: estado.phimin, phimax: estado.phimax }));
   }
   function cargarEjemplo(clave) {
+    avisoExclusiones = "";
     var e = X.ejemplo(clave);
     estado.arreglo = e.arreglo; estado.texto = X.aTexto(e); estado.excluidos = []; estado.ej = clave;
     estado.error = e.arreglo === "W" ? 2.5 : 3;
@@ -57,9 +75,10 @@
   document.querySelectorAll(".pestanas button").forEach(function (b) { b.addEventListener("click", function () { abrir(b.dataset.panel); }); });
 
   // ---------------------------------------------------------------- trabajador
-  var trabajador = null, pendiente = null, cuenta = 0;
+  // Un encargo a la vez. El que llega retira al anterior, y ese suelta sus botones y su barra.
+  var trabajador = null, pendiente = null, cuenta = 0, HUELLA = (/\?.*$/.exec((document.currentScript || {}).src || "") || [""])[0];
   function nuevoTrabajador() {
-    try { trabajador = new Worker("js/trabajador.js"); } catch (e) { trabajador = null; return; }
+    try { trabajador = new Worker("js/trabajador.js" + HUELLA); } catch (e) { trabajador = null; return; }
     trabajador.onmessage = function (ev) {
       var m = ev.data;
       if (!pendiente || m.id !== pendiente.id) return;
@@ -67,28 +86,36 @@
       var p = pendiente; pendiente = null;
       if (m.error) p.fallo(m.error); else p.listo(m.resultado);
     };
-    trabajador.onerror = function () { trabajador = null; if (pendiente) { var p = pendiente; pendiente = null; correrLocal(p); } };
+    trabajador.onerror = function () { trabajador = null; if (pendiente) correrLocal(pendiente); };
   }
   function correrLocal(p) {
     setTimeout(function () {
-      try { p.listo(I.ejecutar(p.msg, function () {})); } catch (e) { p.fallo(String(e.message || e)); }
+      if (pendiente !== p) return;
+      var r, mal = ""; try { r = I.ejecutar(p.msg, function () {}); } catch (e) { mal = String(e && e.message || e); }
+      pendiente = null; if (mal) p.fallo(mal); else p.listo(r);
     }, 30);
   }
-  function calcular(msg, avance, listo, fallo) {
-    if (pendiente && trabajador) { trabajador.terminate(); trabajador = null; }
-    msg.id = ++cuenta;
-    pendiente = { id: msg.id, msg: msg, avance: avance, listo: listo, fallo: fallo };
+  function retirar() {
+    if (!pendiente) return; var p = pendiente; pendiente = null;
+    if (trabajador) { trabajador.terminate(); trabajador = null; }
+    p.retirado();
+  }
+  function calcular(msg, avance, listo, fallo, retirado) {
+    retirar(); msg.id = ++cuenta;
+    pendiente = { id: msg.id, msg: msg, avance: avance, listo: listo, fallo: fallo, retirado: retirado };
     if (!trabajador) nuevoTrabajador();
-    if (trabajador) trabajador.postMessage(msg); else { var p = pendiente; pendiente = null; correrLocal(p); }
+    if (trabajador) trabajador.postMessage(msg); else correrLocal(pendiente);
   }
 
   // ---------------------------------------------------------------- datos
-  function leerDatos() {
+  function leerDatos(restaurar, guardadas) {
     estado.arreglo = $("d-arreglo").value; estado.error = num("d-error") > 0 ? num("d-error") : 3;
     var nuevoTexto = $("d-texto").value;
-    if (nuevoTexto !== estado.texto) { estado.excluidos = []; estado.ej = ""; }
+    if (nuevoTexto !== estado.texto) { estado.excluidos = []; estado.ej = ""; avisoExclusiones = ""; }
     estado.texto = nuevoTexto;
     var d = estado.texto.trim() ? X.leer(estado.texto, estado.arreglo, estado.error) : { medidas: [], obs: [], err: [], usar: [], avisos: [] };
+    if (restaurar === true) restaurarExclusiones(d, guardadas);
+    if (avisoExclusiones) d.avisos.push(avisoExclusiones);
     d.usar = d.usar.map(function (_, i) { return estado.excluidos.indexOf(i) < 0; });
     estado.datos = d;
     avisos("d-avisos", d.avisos);
@@ -103,23 +130,33 @@
   }
 
   // ---------------------------------------------------------------- inversión
-  var temporizador = null, error = "";
-  function programarInversion(retardo) { clearTimeout(temporizador); temporizador = setTimeout(invertir, retardo === undefined ? 400 : retardo); }
+  // «vigente»: el modelo en pantalla sale de los datos y opciones de ahora. Si no, ni se exporta ni entra en el informe.
+  var temporizador = null, error = "", vigente = false;
+  function programarInversion(retardo) { vigente = false; clearTimeout(temporizador); temporizador = setTimeout(invertir, retardo === undefined ? 400 : retardo); }
   function invertir() {
+    clearTimeout(temporizador); temporizador = null; vigente = false; retirar();
     var d = leerDatos();
-    if (d.usar.filter(Boolean).length < 3) { if (pendiente && trabajador) { trabajador.terminate(); trabajador = null; } pendiente = null; $("i-progreso").classList.add("oculto"); $("i-invertir").disabled = false; estado.res = estado.modelo = estado.prueba = estado.eq = null; error = ""; dibujar(); interpretar(); Marco.refrescar(); return; }
+    if (d.usar.filter(Boolean).length < 3) { $("i-progreso").classList.add("oculto"); $("i-invertir").disabled = false; estado.res = estado.modelo = estado.prueba = estado.eq = null; error = ""; sinCerteza(); dibujar(); interpretar(); Marco.refrescar(); return; }
     estado.capas = +$("i-capas").value; guardar();
     $("i-progreso").classList.remove("oculto"); $("i-progreso").value = 0; $("i-invertir").disabled = true; error = ""; Marco.refrescar();
     calcular({ tipo: "invertir", datos: datosParaInvertir(), n: estado.capas, nMax: 6 },
       function (f) { $("i-progreso").value = f; },
       function (r) {
-        $("i-progreso").classList.add("oculto"); $("i-invertir").disabled = false;
+        $("i-progreso").classList.add("oculto"); $("i-invertir").disabled = false; vigente = true;
         estado.res = r; estado.modelo = { rho: r.capas.rho.slice(), h: r.capas.h.slice() }; estado.prueba = null; estado.eq = null;
-        $("e-tarjeta").classList.add("oculto"); $("g-equiv").innerHTML = ""; $("e-vacio").classList.remove("oculto");
+        sinCerteza();
         $("e-estado").textContent = "Listo para muestrear el modelo de " + r.capas.n + (r.capas.n === 1 ? " capa." : " capas.");
         dibujar(); interpretar(); Marco.refrescar();
       },
-      function (err) { $("i-progreso").classList.add("oculto"); $("i-invertir").disabled = false; error = String(err); nota("No se pudo invertir: " + err); Marco.refrescar(); });
+      // Si falla no queda el modelo de los datos anteriores.
+      function (err) { $("i-progreso").classList.add("oculto"); $("i-invertir").disabled = false; error = String(err); estado.res = estado.modelo = estado.prueba = estado.eq = null; sinCerteza(); dibujar(); interpretar(); nota("No se pudo invertir: " + err); Marco.refrescar(); },
+      function () { $("i-progreso").classList.add("oculto"); $("i-invertir").disabled = false; });
+  }
+  function sinCerteza() { $("e-tarjeta").classList.add("oculto"); $("g-equiv").innerHTML = ""; $("e-vacio").classList.remove("oculto"); $("e-estado").textContent = ""; }
+  function listoPara(que) {
+    if (vigente && estado.res) return true;
+    if (temporizador) invertir();
+    nota($("i-invertir").disabled ? "La inversión está en marcha. Prueba otra vez en un momento." : que || "Primero haz la inversión."); return false;
   }
 
   // ---------------------------------------------------------------- dibujo de resultados
@@ -186,6 +223,7 @@
     $("r-cifras").innerHTML = cifras.map(function (c) { return "<div class='cifra" + (c[2] ? " destacada" : "") + "'><span>" + c[0] + "</span><b>" + c[1] + "</b></div>"; }).join("");
   }
   function alternarPunto(i) {
+    avisoExclusiones = "";
     var k = estado.excluidos.indexOf(i);
     if (k >= 0) estado.excluidos.splice(k, 1); else estado.excluidos.push(i);
     estado.datos.usar[i] = estado.excluidos.indexOf(i) < 0;
@@ -245,22 +283,22 @@
 
   // ---------------------------------------------------------------- probar y ajustar desde la tabla
   $("m-probar").addEventListener("click", function () {
-    var m = leerTablaModelo(); if (!m || !estado.datos) return;
+    if (!listoPara()) return; var m = leerTablaModelo(); if (!m) return;
     var P = I.preparar(datosParaInvertir()), f = D.curva(P.med, m.rho, m.h).map(Math.log);
     m.chi2N = I.chi2De(P, f) / P.N; estado.prueba = m; dibujar();
   });
   $("m-ajustar").addEventListener("click", function () {
-    var m = leerTablaModelo(); if (!m || !estado.datos) return;
+    if (!listoPara()) return; var m = leerTablaModelo(); if (!m) return;
     $("i-progreso").classList.remove("oculto"); $("i-progreso").value = 0.5;
     calcular({ tipo: "ajustar", datos: datosParaInvertir(), inicial: m }, function () {}, function (r) {
       $("i-progreso").classList.add("oculto");
       if (!estado.res) return;
       var antes = estado.res.capas.chi2;
-      estado.res.capas = r.capas; estado.res.tabla = null; estado.modelo = { rho: r.capas.rho.slice(), h: r.capas.h.slice() }; estado.prueba = null; estado.eq = null;
+      estado.res.capas = r.capas; estado.res.tabla = null; estado.modelo = { rho: r.capas.rho.slice(), h: r.capas.h.slice() }; estado.prueba = null; estado.eq = null; sinCerteza();
       nota(r.capas.chi2 < antes - 1e-6 ? "Encontré un ajuste mejor que el anterior." : "Ajustado desde tus valores (χ²/N " + r.capas.chi2N.toFixed(2) + ").");
-      $("e-estado").textContent = "Listo para muestrear el modelo de " + r.capas.n + " capas.";
-      dibujar(); interpretar();
-    }, function (e) { $("i-progreso").classList.add("oculto"); nota("No se pudo ajustar: " + e); });
+      $("e-estado").textContent = "Listo para muestrear el modelo de " + r.capas.n + (r.capas.n === 1 ? " capa." : " capas.");
+      dibujar(); interpretar(); Marco.refrescar();
+    }, function (e) { $("i-progreso").classList.add("oculto"); nota("No se pudo ajustar: " + e); }, function () { $("i-progreso").classList.add("oculto"); });
   });
   $("m-agregar").addEventListener("click", function () {
     var m = leerTablaModelo(); if (!m) return;
@@ -276,7 +314,7 @@
   // ---------------------------------------------------------------- equivalencia
   $("e-calcular").addEventListener("click", muestrear);
   function muestrear() {
-    if (!estado.res) { nota("Primero haz la inversión."); return; }
+    if (!listoPara()) return;
     var c = estado.res.capas;
     if (c.n < 2) { $("e-estado").textContent = "Con una sola capa no hay equivalencia que estudiar."; return; }
     $("e-progreso").classList.remove("oculto"); $("e-progreso").value = 0; $("e-calcular").disabled = true;
@@ -285,7 +323,8 @@
     calcular({ tipo: "equivalencia", datos: datosParaInvertir(), capas: { n: c.n, p: c.p, cov: c.cov }, muestras: nm, calentamiento: Math.max(6000, nm / 5), semilla: 11 },
       function (f) { $("e-progreso").value = f; },
       function (r) { $("e-progreso").classList.add("oculto"); $("e-calcular").disabled = false; estado.eq = r; dibujarEquivalencia(); interpretar(); Marco.refrescar(); },
-      function (e) { $("e-progreso").classList.add("oculto"); $("e-calcular").disabled = false; $("e-estado").textContent = "No se pudo muestrear: " + e; Marco.refrescar(); });
+      function (e) { $("e-progreso").classList.add("oculto"); $("e-calcular").disabled = false; $("e-estado").textContent = "No se pudo muestrear: " + e; Marco.refrescar(); },
+      function () { $("e-progreso").classList.add("oculto"); $("e-calcular").disabled = false; $("e-estado").textContent = ""; });
   }
   function definicion(q) { var r = q.p95 / q.p05; return r < 1.5 ? "bien" : r < 3 ? "moderada" : "poco"; }
   function intervalo(q) { return sig(q.p05) + " – " + sig(q.p95); }
@@ -310,10 +349,11 @@
   }
 
   // ---------------------------------------------------------------- interpretación
+  function entre(v, a, b, base) { return v >= a && v <= b ? v : base; }
   function interpretar() {
     var ce = num("t-ce");
     if (ce > 0) $("t-rhow").value = +(10000 / ce).toPrecision(3);
-    estado.rhow = num("t-rhow") > 0 ? num("t-rhow") : 25; estado.phimin = num("t-phimin") || 20; estado.phimax = num("t-phimax") || 40;
+    estado.rhow = entre(num("t-rhow"), 0.05, 1e4, 25); estado.phimin = entre(num("t-phimin"), 1, 60, 20); estado.phimax = entre(num("t-phimax"), 1, 60, 40);
     if (estado.phimax < estado.phimin) { var t = estado.phimin; estado.phimin = estado.phimax; estado.phimax = t; }
     guardar();
     var v = X.ventanaAcuifero(estado.rhow, estado.phimin / 100, estado.phimax / 100);
@@ -333,11 +373,18 @@
     if (c.n > 1 && c.rho[c.n - 1] > 1000) txt += "<p>El semiespacio (" + sig(c.rho[c.n - 1]) + " Ω·m, desde " + sig(c.h.reduce(function (a, b) { return a + b; }, 0)) + " m) es compatible con roca poco fracturada.</p>";
     $("t-resumen").innerHTML = txt;
   }
-  ["t-rhow", "t-phimin", "t-phimax"].forEach(function (id) { $(id).addEventListener("change", function () { if (id === "t-rhow") $("t-ce").value = ""; estado.agua = true; interpretar(); }); });
-  $("t-ce").addEventListener("change", function () { estado.agua = true; interpretar(); });
+  ["t-rhow", "t-phimin", "t-phimax"].forEach(function (id) { $(id).addEventListener("change", function () { if (id === "t-rhow") $("t-ce").value = ""; alAgua(); }); });
+  $("t-ce").addEventListener("change", alAgua);
+  // Los campos quedan con los valores que se usan: si uno está fuera de rango, se ve que no se tomó.
+  function alAgua() { estado.agua = true; interpretar(); $("t-rhow").value = estado.rhow; $("t-phimin").value = estado.phimin; $("t-phimax").value = estado.phimax; }
 
   // ---------------------------------------------------------------- modelo directo
   var directo = null;
+  function limpiarDirecto() {
+    directo = null;
+    ["g-directo", "g-directo-modelo", "f-dz", "f-alcance"].forEach(function (id) { $(id).textContent = ""; });
+    $("f-vacio").classList.remove("oculto");
+  }
   function calcularDirecto() {
     var rho = X.listaNumeros($("f-rho").value), h = X.listaNumeros($("f-h").value), av = [];
     if (!rho.length || rho.some(function (v) { return !(v > 0); })) av.push("Las resistividades deben ser números positivos. Con coma decimal, sepáralas con punto y coma: 80,5; 12.");
@@ -345,8 +392,9 @@
     if (h.some(function (v) { return !(v > 0); })) av.push("Los espesores deben ser números positivos. Con coma decimal, sepáralos con punto y coma: 2,5; 6.");
     var smin = num("f-smin"), smax = num("f-smax");
     if (!(smin > 0 && smax > smin)) av.push("Revisa el rango de distancias.");
-    avisos("f-avisos", av); directo = null;
-    if (av.length) return; $("f-vacio").classList.add("oculto");
+    avisos("f-avisos", av);
+    if (av.length) { limpiarDirecto(); return; }
+    $("f-vacio").classList.add("oculto");
     var arr = $("f-arreglo").value, q = +$("f-mn").value, med = [], nd = Math.ceil(Math.log10(smax / smin) * 8);
     for (var k = 0; k <= nd; k++) { var s = smin * Math.pow(smax / smin, k / nd); s = +s.toPrecision(3); med.push(arr === "W" ? { arreglo: "W", s: s } : { arreglo: "S", s: s, b: q > 0 ? +(q * s).toPrecision(3) : 0 }); }
     var rhoa = D.curva(med, rho, h), llega = D.alcance(rho, h, arr, q);
@@ -368,6 +416,7 @@
     calcularDirecto(); if (!directo) return;
     var ruido = Math.max(0, num("f-ruido") || 0) / 100, semilla = Math.floor(Math.random() * 1e9), rnd = I.azar(semilla);
     var d = { medidas: directo.med, obs: directo.rhoa.map(function (v) { return +(v * Math.exp(ruido * I.normal(rnd))).toPrecision(4); }), err: directo.med.map(function () { return Math.max(ruido, 0.01); }) };
+    avisoExclusiones = "";
     estado.arreglo = directo.arreglo; estado.texto = X.aTexto(d); estado.excluidos = []; estado.error = Math.max(1, ruido * 100);
     estado.ej = "practica"; volcarFormulario(); abrir("datos"); programarInversion(50);
     nota("Datos sintéticos con " + (ruido * 100) + " % de ruido. El modelo verdadero sigue en Planear para comparar.");
@@ -378,13 +427,13 @@
   });
 
   // ---------------------------------------------------------------- exportar
-  function svgDe(id) { var s = $(id).querySelector("svg"); if (!s) nota("Primero haz la inversión."); return s; }
+  function svgDe(id) { if (!listoPara()) return null; var s = $(id).querySelector("svg"); if (!s) nota("Primero haz la inversión."); return s; }
   $("x-curva-png").addEventListener("click", function () { var s = svgDe("g-curva"); if (s) G.aPNG(s, 3, function (b) { descargar("curva-sev.png", b); }); });
   $("x-curva-svg").addEventListener("click", function () { var s = svgDe("g-curva"); if (s) descargar("curva-sev.svg", G.svgTexto(s), "image/svg+xml"); });
   $("x-modelo-png").addEventListener("click", function () { var s = svgDe("g-modelo"); if (s) G.aPNG(s, 3, function (b) { descargar("modelo-sev.png", b); }); });
   $("x-modelo-svg").addEventListener("click", function () { var s = svgDe("g-modelo"); if (s) descargar("modelo-sev.svg", G.svgTexto(s), "image/svg+xml"); });
   $("x-modelo-csv").addEventListener("click", function () {
-    if (!estado.res) return nota("Primero haz la inversión.");
+    if (!listoPara()) return;
     var c = estado.res.capas, z = 0, l = ["capa;rho_ohm_m;factor_rho_1sigma;espesor_m;factor_h_1sigma;base_m;S_siemens;T_ohm_m2" + (estado.eq ? ";rho_p05;rho_p95;h_p05;h_p95" : "")];
     c.rho.forEach(function (rho, i) {
       var ult = i === c.n - 1; if (!ult) z += c.h[i];
@@ -396,7 +445,7 @@
     descargar("modelo-sev.csv", l.join("\n"), "text/csv");
   });
   $("x-ajuste-csv").addEventListener("click", function () {
-    if (!estado.res) return nota("Primero haz la inversión.");
+    if (!listoPara()) return;
     var d = estado.datos, c = estado.res.capas, s = estado.res.suave, mc = D.curva(d.medidas, c.rho, c.h), ms = D.curva(d.medidas, s.rho, s.h);
     var l = [(estado.arreglo === "W" ? "a" : "AB/2;MN/2") + ";rho_a_obs;error_%;usado;rho_a_capas;rho_a_suave;residuo_normalizado"];
     d.medidas.forEach(function (m, i) {
@@ -405,24 +454,30 @@
     descargar("ajuste-sev.csv", l.join("\n"), "text/csv");
   });
   $("x-enlace").addEventListener("click", function () {
-    var url = location.origin + location.pathname + "#d=" + codificar({ a: estado.arreglo, e: estado.error, t: estado.texto, x: estado.excluidos, n: estado.capas });
+    var xf = filasExcluidas(), x = [];
+    if (xf.length) {
+      var orden = X.filasAnteriores(estado.texto, estado.arreglo, estado.error);
+      var seleccion = new Set(xf);
+      orden.forEach(function (fila, i) { if (seleccion.has(fila)) x.push(i); });
+    }
+    var url = location.origin + location.pathname + "#d=" + codificar({ a: estado.arreglo, e: estado.error, t: estado.texto, x: x, xf: xf, n: estado.capas });
     var hecho = function () { nota("Enlace copiado."); };
     if (navigator.clipboard) navigator.clipboard.writeText(url).then(hecho, function () { prompt("Copia el enlace:", url); });
     else prompt("Copia el enlace:", url);
   });
   $("x-borrar").addEventListener("click", function () {
-    try { localStorage.removeItem(CLAVE); } catch (e) { /* nada */ }
-    vaciar(); try { localStorage.removeItem(CLAVE); } catch (e) { /* nada */ } Marco.borrar(); nota("Datos borrados.");
+    vaciar(); Marco.guardarEn(CLAVE, null); Marco.borrar(); nota("Datos borrados.");
   });
   function vaciar() {
+    avisoExclusiones = "";
     estado.arreglo = "S"; estado.error = 3; estado.texto = ""; estado.excluidos = []; estado.capas = 0; estado.rhow = 25; estado.phimin = 20; estado.phimax = 40; estado.agua = false; estado.ej = ""; estado.plan = null;
-    ["t-ce", "f-rho", "f-h"].forEach(function (id) { $(id).value = ""; }); ["g-directo", "g-directo-modelo", "f-dz", "f-alcance"].forEach(function (id) { $(id).innerHTML = ""; }); $("f-vacio").classList.remove("oculto"); directo = null;
+    ["t-ce", "f-rho", "f-h"].forEach(function (id) { $(id).value = ""; }); limpiarDirecto();
     volcarFormulario(); invertir();
   }
 
   // ---------------------------------------------------------------- eventos de datos
   $("d-ejemplo").addEventListener("change", function () { if (!this.value) return; cargarEjemplo(this.value); programarInversion(0); });
-  $("d-arreglo").addEventListener("change", function () { programarInversion(0); });
+  $("d-arreglo").addEventListener("change", function () { estado.excluidos = []; avisoExclusiones = ""; programarInversion(0); });
   $("d-error").addEventListener("change", function () {
     // El error global reemplaza el de las filas que no traen el suyo: se vuelve a leer.
     programarInversion(0);
@@ -440,37 +495,54 @@
 
   // Lo que se preguntó en la ficha «Planear» pasa a la sección completa, y al revés si el modelo es de dos capas.
   function ponerPlan() { var p = estado.plan; if (p && p.z > 0 && p.r1 > 0 && p.r2 > 0) { $("f-rho").value = p.r1 + "; " + p.r2; $("f-h").value = String(p.z); $("f-smax").value = Math.max(100, Math.ceil(p.z * 10)); } }
-  ["f-rho", "f-h"].forEach(function (id) { $(id).addEventListener("change", function () { var r = X.listaNumeros($("f-rho").value), h = X.listaNumeros($("f-h").value); estado.plan = r.length === 2 && h.length === 1 ? { z: h[0], r1: r[0], r2: r[1] } : null; guardar(); }); });
+  ["f-rho", "f-h"].forEach(function (id) {
+    $(id).addEventListener("input", function () { limpiarDirecto(); avisos("f-avisos", []); });
+    $(id).addEventListener("change", function () {
+      var r = X.listaNumeros($("f-rho").value), h = X.listaNumeros($("f-h").value);
+      estado.plan = r.length === 2 && h.length === 1 && r[0] > 0 && r[1] > 0 && h[0] > 0 ?
+        { z: h[0], r1: r[0], r2: r[1] } : null;
+      guardar();
+    });
+  });
 
   // ---------------------------------------------------------------- lo que usan las fichas y el informe
   window.Sondeos = {
-    estado: function () { return estado; }, abrirPanel: abrir, calculando: function () { return $("i-invertir").disabled; }, muestreando: function () { return $("e-calcular").disabled; }, error: function () { return error; },
+    estado: function () { return estado; }, abrirPanel: abrir, vigente: function () { return vigente; }, calculando: function () { return $("i-invertir").disabled || !!temporizador; }, muestreando: function () { return $("e-calcular").disabled; }, error: function () { return error; },
     muestrear: function () { if (!$("e-calcular").disabled && !/No se pudo/.test($("e-estado").textContent)) { $("e-muestras").value = "20000"; muestrear(); } }, excluir: alternarPunto, segmentos: function () { return segmentosDe(estado.datos); }, curva: function (m) { return curvaModelo(m, segmentosDe(estado.datos)); },
-    cambiar: function (hacer) { hacer(estado); volcarFormulario(); clearTimeout(temporizador); invertir(); },
+    cambiar: function (hacer) { avisoExclusiones = ""; hacer(estado); volcarFormulario(); clearTimeout(temporizador); invertir(); },
     agua: function (hacer) { hacer(estado); estado.agua = true; $("t-ce").value = ""; volcarFormulario(); interpretar(); },
     planear: function (hacer) { estado.plan = estado.plan || {}; hacer(estado.plan); guardar(); },
     ejemplo: function () { cargarEjemplo("aluvial"); estado.capas = 0; volcarFormulario(); invertir(); }
   };
 
   // ---------------------------------------------------------------- arranque
+  // Lo guardado o lo que trae un enlace, con cada valor de su tipo y en su rango. Lo que no sirve queda en el valor de partida.
+  function poner(g) {
+    estado.arreglo = g.arreglo === "W" ? "W" : "S"; estado.error = +g.error > 0 && +g.error <= 100 ? +g.error : 3; estado.texto = String(g.texto || "");
+    estado.excluidos = Array.isArray(g.excluidos) ? g.excluidos.filter(function (v) { return typeof v === "number"; }) : []; estado.capas = Number.isInteger(+g.capas) && +g.capas >= 0 && +g.capas <= 7 ? +g.capas : 0;
+    estado.rhow = entre(+g.rhow, 0.05, 1e4, 25); estado.phimin = entre(+g.phimin, 1, 60, 20); estado.phimax = entre(+g.phimax, 1, 60, 40); estado.agua = !!g.agua;
+    estado.ej = g.ej === "practica" || typeof g.ej === "string" && Object.hasOwn(X.EJEMPLOS, g.ej) ? g.ej : ""; estado.plan = g.plan && typeof g.plan === "object" ? g.plan : null;
+  }
+  // La versión anterior guardaba sola el ejemplo: se reconoce por el texto. El inicial, si no se tocó, no cuenta.
+  function migrar(g) {
+    if (!g || typeof g !== "object") return null; g.texto = String(g.texto || ""); if (g.v === 2) return g;
+    Object.keys(X.EJEMPLOS).forEach(function (c) { if (X.aTexto(X.ejemplo(c)) === g.texto) g.ej = c; }); if (g.ej === "aluvial") { g.texto = ""; g.ej = ""; } g.agua = +g.rhow > 0 && +g.rhow !== 25; return g;
+  }
   (function iniciar() {
-    var desdeEnlace = /^#d=/.test(location.hash), guardado = null;
-    if (desdeEnlace) {
-      try { var o = decodificar(location.hash.slice(3)); estado.arreglo = o.a === "W" ? "W" : "S"; estado.error = +o.e || 3; estado.texto = String(o.t || ""); estado.excluidos = Array.isArray(o.x) ? o.x.filter(function (v) { return typeof v === "number"; }) : []; estado.capas = +o.n || 0; }
-      catch (e) { desdeEnlace = false; nota("El enlace no se pudo leer."); }
-      history.replaceState(null, "", location.pathname + location.search + (desdeEnlace ? "#datos" : ""));
-    }
-    if (!desdeEnlace) {
-      try { guardado = JSON.parse(localStorage.getItem(CLAVE) || "null"); } catch (e) { guardado = null; }
+    var enlace = Marco.sesion({
+      clave: CLAVE, ancla: "datos", leer: function (t) { var o = decodificar(t); return o && typeof o === "object" && typeof o.t === "string" ? o : null; },
+      propio: function (t) { var g = migrar(JSON.parse(t)); return !!g && (!g.ej && !!g.texto.trim() || !!g.plan); }
+    }), o = enlace.datos, guardado = null;
+    if (enlace.malo) nota("El enlace no se pudo leer.");
+    if (o) poner({ arreglo: o.a, error: o.e, texto: o.t, excluidos: o.x, capas: o.n });
+    else {
+      try { guardado = migrar(JSON.parse(Marco.guardado(CLAVE) || "null")); } catch (e) { guardado = null; }
       if (guardado) {
-        for (var k in guardado) if (k in estado && k !== "datos") estado[k] = guardado[k];
-        // La versión anterior guardaba sola el ejemplo: se reconoce por el texto. El inicial, si no se tocó, no cuenta.
-        if (guardado.v !== 2) { Object.keys(X.EJEMPLOS).forEach(function (c) { if (X.aTexto(X.ejemplo(c)) === estado.texto) estado.ej = c; }); if (estado.ej === "aluvial") { estado.texto = ""; estado.ej = ""; } estado.agua = +guardado.rhow > 0 && +guardado.rhow !== 25; }
+        poner(guardado);
       }
     }
     volcarFormulario();
-    var excl = estado.excluidos.slice();
-    leerDatos(); estado.excluidos = excl; estado.datos.usar = estado.datos.usar.map(function (_, i) { return excl.indexOf(i) < 0; });
+    leerDatos(true, o ? o.xf : guardado && guardado.filasExcluidas);
     dibujar();
     // Las fichas se cargan después de este archivo y ellas abren la vista que toque.
     window.addEventListener("DOMContentLoaded", invertir);

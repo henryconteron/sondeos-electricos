@@ -2,6 +2,18 @@
 
 Lo más reciente va primero. En negrita, lo que puede cambiar un resultado anterior.
 
+## Sin publicar
+
+- Se incorpora `geo-nucleo` 0.3.0. **En el modelo directo, «,5» vale medio y los huecos de una lista ya no se saltan.** Se rechaza «1.200,5» como lista ambigua. Para dos resistividades usa «1200; 5». Comprueba los espesores de planes antiguos, que guardan valores numéricos.
+- **Mientras se recalcula no se exporta ni entra en el informe el modelo anterior.** Antes el CSV podía llevar los datos nuevos con el modelo de los viejos.
+- Cambiar los datos durante el muestreo de La certeza ya no deja su botón bloqueado, y muestrear durante la inversión ya no la deja «calculando» para siempre.
+- Si la inversión falla, no queda en pantalla el modelo anterior.
+- La porosidad va de 1 a 60 % y la resistividad del agua de 0,05 a 10 000 Ω·m; si un valor está fuera, el campo muestra el que se usa.
+- Un enlace ya no pisa lo que tienes guardado: si hay trabajo tuyo, se abre aparte, solo en esa pestaña, y «Guardar como mío» lo deja como propio. Funciona también con la página ya abierta, y «atrás» y «adelante» devuelven lo que tocaba.
+- Una dirección dañada ya no impide abrir la página.
+- Un número escrito a medias en una ficha, como `1 2` o `0x10`, se rechaza en vez de leerse como otro.
+- El cálculo no cambia.
+
 ## 2026-12-25
 
 - Inicio con cinco fichas (las medidas, las capas, la certeza, el material y planear), cada una con un dibujo que sale de los datos. Las secciones completas siguen el mismo orden y color.
