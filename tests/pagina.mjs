@@ -143,7 +143,7 @@ async function revisar(nombre, ancho, alto, movil) {
       if ((await lee()) !== propio || !(await evaluar("document.querySelectorAll('.ficha').length"))) fallos.push("la dirección dañada " + malo + " impide abrir lo guardado");
     }
     // Mientras se recalcula no se exporta ni se informa el modelo anterior, y ningún encargo deja a otro bloqueado.
-    const cola = await evaluar(`(async () => { const r = [], ms = (x) => new Promise((o) => setTimeout(o, x)), fin = async () => { for (let i = 0; i < 300 && (Sondeos.calculando() || Sondeos.muestreando()); i++) await ms(50); return !Sondeos.calculando() && !Sondeos.muestreando(); };
+    const cola = await evaluar(`(async () => { const r = [], ms = (x) => new Promise((o) => setTimeout(o, x)), fin = async () => { for (let i = 0; i < 1200 && (Sondeos.calculando() || Sondeos.muestreando()); i++) await ms(50); return !Sondeos.calculando() && !Sondeos.muestreando(); };
       Sondeos.ejemplo(); r.push(await fin()); let bajo = 0; const o = URL.createObjectURL; URL.createObjectURL = (b) => { bajo++; return o.call(URL, b); };
       Sondeos.cambiar((s) => { s.error = 5; }); ["x-modelo-csv", "x-ajuste-csv"].forEach((k) => document.getElementById(k).click()); r.push(bajo, /en marcha/.test(Marco.comoTexto()));
       document.getElementById("e-calcular").click(); r.push(await fin(), Sondeos.vigente()); document.getElementById("x-ajuste-csv").click(); r.push(bajo); URL.createObjectURL = o;

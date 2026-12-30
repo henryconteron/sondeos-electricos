@@ -161,6 +161,8 @@ seccion = "muestreo";
   ok(dentro(eq.capas[2].T, hv[2] * rv[2]), "T verdadera de la capa 3 dentro del 90 %");
   ok(dentro(eq.capas[3].rho, rv[3]), "semiespacio verdadero dentro del 90 %");
   ok(eq.capas[2].rho.p95 / eq.capas[2].rho.p05 > 5 * eq.capas[2].T.p95 / eq.capas[2].T.p05, "capa 3 resistiva: T mucho mejor definida que ρ (equivalencia T)");
+  ok(eq.capas.every(function (k) { return k.rho.lo <= k.rho.p05 && k.rho.hi >= k.rho.p95 && (!k.base || (k.base.lo <= k.base.p05 && k.base.hi >= k.base.p95)); }) && eq.nPerfil > 0, "el rango que se muestra nunca es más estrecho que el de las muestras");
+  ok(eq.escala === 1 && I.equivalencia(Object.assign({}, datosQ, { err: datosQ.err.map(function (v) { return v * 0.4; }) }), capasQ, { muestras: 2000, calentamiento: 500, semilla: 3 }).escala > 1.2, "si la curva calza peor que el error, los rangos se ensanchan");
   ok(eq.aceptacion > 0.1 && eq.aceptacion < 0.6, "tasa de aceptación razonable: " + eq.aceptacion.toFixed(2));
   informe("equivalencia, capa 3: ρ de " + eq.capas[2].rho.p05.toPrecision(3) + " a " + eq.capas[2].rho.p95.toPrecision(3) + " Ω·m, T de " + eq.capas[2].T.p05.toPrecision(4) + " a " + eq.capas[2].T.p95.toPrecision(4) + " Ω·m² (verdadero 12 000)", "");
 })();
@@ -301,13 +303,44 @@ seccion = "Beaver Dam 44 y el pozo Jackson Wash";
   var relleno = q.capas[3].rho, base = q.capas[3].base;
   ok(e.sugerido === 5 && c.rms < 0.4, "la página propone cinco capas");
   ok(relleno.p05 < W.pozo.relleno_ohm_m[1] && relleno.p95 < 18, "relleno de " + relleno.p05.toFixed(0) + " a " + relleno.p95.toFixed(0) + " Ω·m; el registro del pozo, 10 a 15 en la mayor parte");
-  ok(base.p05 > W.pozo.fondo_m, "la base resistiva queda más honda que el pozo, que no la tocó (" + base.p05.toFixed(0) + " a " + base.p95.toFixed(0) + " m)");
+  ok(base.p50 > W.pozo.fondo_m && base.hi > 1.3 * W.pozo.fondo_m, "la base resistiva puede quedar más honda que el pozo, que no la tocó (" + base.lo.toFixed(0) + " a " + base.hi.toFixed(0) + " m)");
   // Con las capas del pozo puestas a mano, el sondeo se explica igual: dos capas de 17 y 5 m a 250 m de hondura no se ven.
   var h3 = c.h.slice(0, 3), z3 = h3.reduce(function (a, b) { return a + b; }, 0), conPozo = desajuste(c.rho.slice(0, 3).concat([15.3, 80, 7, 90, 15, 1e4]), h3.concat([250 - z3, 17, 19, 5, 92]));
   ok(conPozo < 0.5, "con las capas que cortó el pozo el desajuste es " + conPozo.toFixed(2) + ", el del modelo libre " + c.rms.toFixed(2));
   // Y la base honda hace falta: sin ella la rama final no sube.
   ok(desajuste(c.rho.slice(0, 3).concat([15.3, 80, 7, 90, 15]), h3.concat([250 - z3, 17, 19, 5])) > 3, "sin una base resistiva bajo el pozo no se explica la curva");
-  informe("relleno " + relleno.p50.toFixed(1) + " Ω·m (pozo 10 a 15), base a " + base.p05.toFixed(0) + "–" + base.p95.toFixed(0) + " m (el pozo llegó a 298)", "desajuste con las capas del pozo " + conPozo.toFixed(2) + ", libre " + c.rms.toFixed(2));
+  informe("relleno " + relleno.p50.toFixed(1) + " Ω·m (pozo 10 a 15), base a " + base.lo.toFixed(0) + "–" + base.hi.toFixed(0) + " m (el pozo llegó a 298)", "desajuste con las capas del pozo " + conPozo.toFixed(2) + ", libre " + c.rms.toFixed(2));
+})();
+
+// ---------------------------------------------------------------- 16. Ocho sondeos con la hondura de la base conocida por pozos (Ellis y Hiergesell, 1985)
+seccion = "Nebraska, ocho pozos";
+(function () {
+  var W = require(path.join(__dirname, "pozos.json")), PIE = 0.3048, capasDe = { "11-B-83": 5, "1-CH-82": 5, "2-B-70": 4, "LLG-1": 6, "LLG-2": 6, "LLG-3": 6, "LLG-4": 5, "LLG-5": 5 }, dentro = [], errores = [];
+  function sondeo(s, fuera) {
+    var f = s.lecturas.filter(function (l) { return !l[4] && !(fuera && fuera(l)); });
+    return X.leer("AB/2 (m);MN/2 (m);V (mV);I (mA)\n" + f.map(function (l) { return [l[0], l[1] / 2, l[2], l[3]].join(";"); }).join("\n"), "S", 5);
+  }
+  function base(d, n) { // el último paso a una capa más conductora, sin mirar el pozo
+    var P = I.preparar(d), c = I.ejecutar({ tipo: "invertir", datos: d, n: n }).capas, k = n - 2;
+    while (k > 0 && c.rho[k + 1] >= c.rho[k]) k--;
+    var q = I.perfilFondo(P, c.p, n, k, c.chi2 + 2.71 * c.escala);
+    q.mejor = c.h.slice(0, k + 1).reduce(function (a, b) { return a + b; }, 0);
+    return q;
+  }
+  var rL = sondeo(W.sitios[0]).obs;
+  ok(W.sitios.length === 8 && Math.abs(rL[0] - Math.PI * (1 - 0.15 * 0.15) / 0.3 * 11550 / 900) < 0.1, "ocho sitios; ρa = K·V/I con las lecturas de campo");
+  W.sitios.forEach(function (s) {
+    var z = (s.pozo_pies + (s.desnivel_pies || 0)) * PIE, q = base(sondeo(s), capasDe[s.sitio]);
+    var si = q.lo <= z && (q.abiertoAbajo || z <= q.hi); if (si) dentro.push(s.sitio);
+    errores.push(Math.abs(q.mejor / z - 1));
+    ok(si, s.sitio + ": pozo " + z.toFixed(0) + " m, rango " + q.lo.toFixed(0) + (q.abiertoAbajo ? " o más" : "–" + q.hi.toFixed(0)) + ", mejor modelo " + q.mejor.toFixed(0));
+    ok(s.sitio === "LLG-1" ? q.abiertoAbajo : !q.abiertoAbajo, s.sitio + (s.sitio === "LLG-1" ? ": una lectura fuera de la curva deja el rango sin tope" : ": el rango tiene tope"));
+  });
+  ok(Math.max.apply(null, errores) > 0.7 && Math.min.apply(null, errores) < 0.05, "el mejor modelo solo no basta: falla entre " + (100 * Math.min.apply(null, errores)).toFixed(0) + " y " + (100 * Math.max.apply(null, errores)).toFixed(0) + " %");
+  // Sin esa lectura el rango se cierra y se queda corto. Está escrito como límite en «Cómo se calcula».
+  var corto = base(sondeo(W.sitios[3], function (l) { return l[0] === 316 && l[1] === 30; }), 5);
+  ok(W.sitios[3].sitio === "LLG-1" && corto.hi > 150 && corto.hi < 177, "LLG-1 sin la lectura de 316/30: hasta " + corto.hi.toFixed(0) + " m, a " + (177 - corto.hi).toFixed(0) + " m del pozo");
+  informe("rango con el pozo dentro en " + dentro.length + " de 8", "error del mejor modelo de " + (100 * Math.min.apply(null, errores)).toFixed(0) + " a " + (100 * Math.max.apply(null, errores)).toFixed(0) + " %");
 })();
 
 seccion = "listas escritas a mano";

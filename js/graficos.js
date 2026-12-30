@@ -124,12 +124,12 @@
   }
 
   /* Modelo: resistividad (x, log) contra profundidad (y, log, hacia abajo).
-     modelos: [{rho, h, clase, texto}], banda: [{z, p05, p95}], ejemplos: [{rho, h}] */
+     modelos: [{rho, h, clase, texto}], banda: [{z, lo, hi}], ejemplos: [{rho, h}] */
   function modelo(cont, modelos, opc) {
     opc = opc || {};
     var zmax = opc.zmax, zmin = opc.zmin, rs = [];
     modelos.forEach(function (m) { rs = rs.concat(m.rho); });
-    if (opc.banda) opc.banda.forEach(function (b) { rs.push(b.p05, b.p95); });
+    if (opc.banda) opc.banda.forEach(function (b) { rs.push(b.lo, b.hi); });
     var limX = rango(rs, 0.08);
     var c = lienzo(cont, { limX: limX, limY: [zmin, zmax], invertirY: true, etqX: "Resistividad (Ω·m)", etqY: "Profundidad (m)",
       titulo: "Modelo de capas", ancho: 640, alto: 430 });
@@ -143,13 +143,13 @@
     }
     if (opc.banda && opc.banda.length) {
       var arriba = "", abajo = "";
-      opc.banda.forEach(function (b, i) { arriba += (i ? "L" : "M") + c.sx(b.p05).toFixed(1) + "," + c.sy(b.z).toFixed(1); });
-      for (var i = opc.banda.length - 1; i >= 0; i--) abajo += "L" + c.sx(opc.banda[i].p95).toFixed(1) + "," + c.sy(opc.banda[i].z).toFixed(1);
+      opc.banda.forEach(function (b, i) { arriba += (i ? "L" : "M") + c.sx(b.lo).toFixed(1) + "," + c.sy(b.z).toFixed(1); });
+      for (var i = opc.banda.length - 1; i >= 0; i--) abajo += "L" + c.sx(opc.banda[i].hi).toFixed(1) + "," + c.sy(opc.banda[i].z).toFixed(1);
       el("path", { d: arriba + abajo + "Z", class: "banda s-mod" }, c.area);
     }
     (opc.ejemplos || []).forEach(function (m) { var e = escalones(m); trazo(c, e.xs, e.ys, "s-ejemplo"); });
     var items = [];
-    if (opc.banda && opc.banda.length) items.push({ tipo: "banda", clase: "s-mod", texto: "90 % de los modelos equivalentes" });
+    if (opc.banda && opc.banda.length) items.push({ tipo: "banda", clase: "s-mod", texto: "Modelos equivalentes" });
     modelos.forEach(function (m) { var e = escalones(m); trazo(c, e.xs, e.ys, m.clase); if (m.texto) items.push({ tipo: "linea", clase: m.clase, texto: m.texto }); });
     if (opc.profInvestigacion) {
       var y = c.sy(opc.profInvestigacion);

@@ -16,7 +16,7 @@ El informe se arma con lo que haya, incluso un solo dato, y sale en PDF o como t
 - Modelo directo exacto con MN finito: cada lectura se calcula con las cuatro distancias reales, así que los saltos entre tramos de MN/2 que se deben a la geometría quedan explicados.
 - Inversión por capas (Levenberg–Marquardt con arranques múltiples), con el número de capas elegido por BIC o fijado a mano, incertidumbre linealizada y correlaciones.
 - Modelo suave de Occam (Constable et al., 1987) como contraste.
-- Equivalencia por muestreo de Metropolis–Hastings: intervalos del 90 % de cada resistividad, espesor, profundidad, conductancia S y resistencia transversal T, y la banda de modelos equivalentes.
+- Equivalencia: entre qué valores se mueven cada resistividad, espesor, profundidad, conductancia S y resistencia transversal T sin explicar peor la curva. Junta un muestreo de Metropolis–Hastings con modelos en que el fondo de cada capa se movió y el resto se volvió a ajustar.
 - Interpretación orientativa con rangos publicados (Loke, 2015) y la ley de Archie (1942) con la resistividad del agua que indiques.
 - Modelo directo para planificar campañas o generar datos de práctica.
 - Puntos que se excluyen tocándolos, edición del modelo a mano, figuras en PNG y SVG, modelo y ajuste en CSV, informe para imprimir o guardar en PDF y enlace para compartir los datos.
@@ -38,7 +38,8 @@ node tests/pruebas.js
 - El muestreador recupera una gaussiana conocida, y en el conjunto de prueba los valores verdaderos (o su S y T en las capas equivalentes) caen dentro de los intervalos del 90 %.
 - Diez sondeos de campo del USGS (Bisdorf, 2002) con su interpretación publicada: la conductancia longitudinal hasta un cuarto del AB/2 máximo difiere entre 0.3 y 21 %.
 - El sondeo de Constable et al. (1987, tabla 2), con el que se publicó el método de Occam: seis capas dan un desajuste de 0.806 (publicado, 0.81) y los modelos suaves alcanzan los tres desajustes del artículo.
-- Un sondeo del USGS a unos 400 m de un pozo de 298 m con registro eléctrico (Zohdy et al., 1994). El relleno sale de 14 a 17 Ω·m; el registro da 10 a 15. Dos capas resistivas de 17 y 5 m, a 250 m de hondura, no se ven desde la superficie. La base resistiva queda más honda que el pozo y sigue sin comprobarse.
+- Un sondeo del USGS a unos 400 m de un pozo de 298 m con registro eléctrico (Zohdy et al., 1994). El relleno sale de 14 a 17 Ω·m; el registro da 10 a 15. Dos capas resistivas de 17 y 5 m, a 250 m de hondura, no se ven desde la superficie. La base resistiva sale entre 273 y 431 m; el pozo llegó a 298 m sin tocarla.
+- Ocho sondeos del USGS en Nebraska con la hondura de la base conocida por pozos (Ellis y Hiergesell, 1985). El rango de la página la contiene en los ocho, pero suele ser muy ancho (por ejemplo, 72 a 464 m para un pozo de 216). El mejor modelo solo falla entre 3 y 77 %.
 - Lectura de datos, factores geométricos, ley de Archie y recuperación de los cuatro ejemplos sintéticos.
 
 Los valores de referencia están en `tests/referencias.json` y se generan con `tests/generar_referencias.py` (necesita `pip install mpmath pygimli`). `tests/interfaz.js` es una prueba de humo de la página con jsdom. Necesitan Node 18 o más nuevo.
@@ -72,7 +73,7 @@ vendor/letras/          Fredoka y Nunito Sans (SIL OFL 1.1)
 
 ## Límites
 
-Tierra de capas horizontales, homogéneas e isótropas. Contactos inclinados, cuerpos laterales, topografía y anisotropía producen curvas que un modelo 1D no explica o explica con capas engañosas. Casi todas las comparaciones son con otras interpretaciones de los mismos sondeos; con una perforación al lado hay un solo caso, que no llegó a la base. Ninguna inversión reemplaza una perforación.
+Tierra de capas horizontales, homogéneas e isótropas. Contactos inclinados, cuerpos laterales, topografía y anisotropía producen curvas que un modelo 1D no explica o explica con capas engañosas. La hondura de una base profunda casi nunca queda fija desde la superficie: usa el rango, no el mejor modelo. Ninguna inversión reemplaza una perforación.
 
 ## Ver también
 

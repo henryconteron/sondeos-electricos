@@ -327,24 +327,24 @@
       function (e) { $("e-progreso").classList.add("oculto"); $("e-calcular").disabled = false; $("e-estado").textContent = "No se pudo muestrear: " + e; Marco.refrescar(); },
       function () { $("e-progreso").classList.add("oculto"); $("e-calcular").disabled = false; $("e-estado").textContent = ""; });
   }
-  function definicion(q) { var r = q.p95 / q.p05; return r < 1.5 ? "bien" : r < 3 ? "moderada" : "poco"; }
-  function intervalo(q) { return sig(q.p05) + " – " + sig(q.p95); }
+  function definicion(q) { var r = q.hi / q.lo; return r < 1.5 ? "bien" : r < 3 ? "moderada" : "poco"; }
+  function intervalo(q) { return sig(q.lo) + " – " + sig(q.hi); }
   function dibujarEquivalencia() {
     var r = estado.eq, c = estado.res.capas, n = c.n;
     $("e-vacio").classList.add("oculto"); $("e-tarjeta").classList.remove("oculto");
-    $("e-estado").textContent = r.nMuestras + " modelos guardados (uno de cada 10 pasos). Aceptación " + Math.round(100 * r.aceptacion) + " %. χ² de las muestras entre " + r.chi2.p05.toFixed(1) + " y " + r.chi2.p95.toFixed(1) + " (mejor ajuste " + c.chi2.toFixed(1) + ").";
+    $("e-estado").textContent = r.nMuestras + " modelos guardados (uno de cada 10 pasos). Aceptación " + Math.round(100 * r.aceptacion) + " %. χ² de las muestras entre " + r.chi2.p05.toFixed(1) + " y " + r.chi2.p95.toFixed(1) + " (mejor ajuste " + c.chi2.toFixed(1) + "). Además, " + r.nPerfil + " modelos reajustados con el fondo de cada capa en otro sitio." + (r.escala > 1.5 ? " El mejor modelo se aparta de las lecturas más que su error, así que los rangos se ensancharon " + sig(Math.sqrt(r.escala), 2) + " veces." : "");
     var h = "<table><thead><tr><th>Capa</th><th class='num'>ρ (Ω·m)</th><th class='num'>Espesor (m)</th><th class='num'>Base (m)</th><th class='num'>S (S)</th><th class='num'>T (Ω·m²)</th><th>Lo que fijan los datos</th></tr></thead><tbody>";
     r.capas.forEach(function (q, i) {
       var ult = i === n - 1, cand = [["ρ", q.rho]];
       if (!ult) cand.push(["el espesor", q.h], ["S", q.S], ["T", q.T]);
-      var mejor = cand.reduce(function (a, b) { return (b[1].p95 / b[1].p05) < (a[1].p95 / a[1].p05) ? b : a; });
+      var mejor = cand.reduce(function (a, b) { return (b[1].hi / b[1].lo) < (a[1].hi / a[1].lo) ? b : a; });
       var txt = mejor[0] === "S" ? "Sobre todo S = h/ρ (capa conductora delgada: equivalencia S)" : mejor[0] === "T" ? "Sobre todo T = h·ρ (capa resistiva delgada: equivalencia T)" : "Bien " + mejor[0];
       if (definicion(mejor[1]) === "poco") txt = "Poco definida: los datos casi no la ven";
       if (q.rhoLibre || q.hLibre) txt += ". Llega al límite de búsqueda";
-      h += "<tr><td>" + (i + 1) + "</td><td class='num'>" + intervalo(q.rho) + "</td><td class='num'>" + (ult ? "∞" : intervalo(q.h)) + "</td><td class='num'>" + (ult ? "—" : intervalo(q.base)) + "</td><td class='num'>" + (ult ? "—" : intervalo(q.S)) + "</td><td class='num'>" + (ult ? "—" : intervalo(q.T)) + "</td><td>" + txt + "</td></tr>";
+      h += "<tr><td>" + (i + 1) + "</td><td class='num'>" + intervalo(q.rho) + "</td><td class='num'>" + (ult ? "∞" : intervalo(q.h)) + "</td><td class='num'>" + (ult ? "—" : q.sinFondo ? "más de " + sig(q.base.lo) : intervalo(q.base)) + "</td><td class='num'>" + (ult ? "—" : intervalo(q.S)) + "</td><td class='num'>" + (ult ? "—" : intervalo(q.T)) + "</td><td>" + txt + "</td></tr>";
     });
     $("e-tabla").innerHTML = h + "</tbody></table>";
-    $("e-nota").textContent = "Las muestras salen de una previa uniforme en ln ρ (0.1 a 100 000 Ω·m) y ln h, y de una verosimilitud gaussiana en ln ρa con el error de cada dato. Si un intervalo llega a esos límites, el valor depende de la previa y no de los datos.";
+    $("e-nota").textContent = "Cada rango reúne el 90 % de las muestras y los modelos en que el fondo de una capa se movió y el resto se volvió a ajustar sin explicar peor la curva (χ² hasta 2.71 por encima del mejor, por la escala del desajuste). Las muestras salen de una previa uniforme en ln ρ (0.1 a 100 000 Ω·m) y ln h, y de una verosimilitud gaussiana en ln ρa con el error de cada dato. Si un intervalo llega a esos límites, el valor depende de la previa y no de los datos.";
     var d = estado.datos, zmax = Math.max(d.medidas[d.medidas.length - 1].s, r.banda[r.banda.length - 1].z);
     G.modelo($("g-equiv"), [{ rho: c.rho, h: c.h, clase: "s-mod", texto: "Mejor ajuste" }], { zmin: r.banda[0].z, zmax: zmax, banda: r.banda, ejemplos: r.ejemplos.slice(0, 40) });
   }
@@ -365,7 +365,7 @@
       var ult = i === c.n - 1, techo = z, base = ult ? Infinity : z + c.h[i]; z = base;
       var it = X.interpretarCapa(rho, estado.rhow, estado.phimin / 100, estado.phimax / 100), rango = "";
       var fina = c.delgadas.some(function (q) { return q.i === i; }); if (fina) it = { ventana: it.ventana, compatibles: [], lectura: X.DELGADA };
-      if (estado.eq) { var q = estado.eq.capas[i].rho; rango = "<br><small>90 %: " + intervalo(q) + "</small>"; }
+      if (estado.eq) { var q = estado.eq.capas[i].rho; rango = "<br><small>rango: " + intervalo(q) + "</small>"; }
       if (rho >= it.ventana.min && rho <= it.ventana.max && !ult && !fina) acuiferos.push({ i: i + 1, techo: techo, base: base, h: c.h[i] });
       filas += "<tr><td>" + (i + 1) + "</td><td class='num'>" + sig(techo) + " – " + (ult ? "…" : sig(base)) + "</td><td class='num'>" + sig(rho) + rango + "</td><td>" + (it.compatibles.join(", ") || "—") + "</td><td>" + it.lectura + "</td></tr>";
     });
@@ -436,11 +436,11 @@
   $("x-modelo-svg").addEventListener("click", function () { var s = svgDe("g-modelo"); if (s) descargar("modelo-sev.svg", G.svgTexto(s), "image/svg+xml"); });
   $("x-modelo-csv").addEventListener("click", function () {
     if (!listoPara()) return;
-    var c = estado.res.capas, z = 0, l = ["capa;rho_ohm_m;factor_rho_1sigma;espesor_m;factor_h_1sigma;base_m;S_siemens;T_ohm_m2" + (estado.eq ? ";rho_p05;rho_p95;h_p05;h_p95" : "")];
+    var c = estado.res.capas, z = 0, l = ["capa;rho_ohm_m;factor_rho_1sigma;espesor_m;factor_h_1sigma;base_m;S_siemens;T_ohm_m2" + (estado.eq ? ";rho_min;rho_max;h_min;h_max;base_min;base_max" : "")];
     c.rho.forEach(function (rho, i) {
       var ult = i === c.n - 1; if (!ult) z += c.h[i];
       var f = [i + 1, +rho.toPrecision(5), factor(c.sdLn[i]).toFixed(3), ult ? "" : +c.h[i].toPrecision(5), ult ? "" : factor(c.sdLn[c.n + i]).toFixed(3), ult ? "" : +z.toPrecision(5), ult ? "" : +(c.h[i] / rho).toPrecision(4), ult ? "" : +(c.h[i] * rho).toPrecision(4)];
-      if (estado.eq) { var q = estado.eq.capas[i]; f.push(+q.rho.p05.toPrecision(4), +q.rho.p95.toPrecision(4), q.h ? +q.h.p05.toPrecision(4) : "", q.h ? +q.h.p95.toPrecision(4) : ""); }
+      if (estado.eq) { var q = estado.eq.capas[i]; [q.rho, q.h, q.base].forEach(function (w) { f.push(w ? +w.lo.toPrecision(4) : "", w ? +w.hi.toPrecision(4) : ""); }); }
       l.push(f.join(";"));
     });
     l.push("# chi2/N = " + c.chi2N.toFixed(3) + "; N = " + c.N + "; tipo " + c.tipo);

@@ -110,36 +110,44 @@
   }
 
   // ---------------------------------------------------------------- Levenberg–Marquardt
+  /* Con opciones.ancla = { k, lnz } el fondo de la capa k queda sujeto a la profundidad e^lnz (al 0.3 %) y lo demás
+     se ajusta. El chi² que se devuelve es solo el de los datos. */
   function lm(P, p0, n, opciones) {
     opciones = opciones || {};
-    var L = limites(P, n), M = p0.length;
+    var L = limites(P, n), M = p0.length, ancla = opciones.ancla, EPS = 0.003;
+    var fondo = function (q) { var z = 0; for (var j = 0; j <= ancla.k; j++) z += Math.exp(q[n + j]); return z; };
+    var pena = function (q) { if (!ancla) return 0; var v = (ancla.lnz - Math.log(fondo(q))) / EPS; return v * v; };
     var acotar = function (q) { return q.map(function (v, j) { return Math.min(L.hi[j], Math.max(L.lo[j], v)); }); };
-    var p = acotar(p0), f = respuestaLn(P, p, n), chi = chi2De(P, f), lam = 1e-2, it, quieto = 0;
+    var p = acotar(p0), f = respuestaLn(P, p, n), chi = chi2De(P, f) + pena(p), lam = 1e-2, it, quieto = 0;
     for (it = 0; it < (opciones.maxIter || 50); it++) {
       var J = jacobiano(P, p, n, f), A = ceros(M, M), g = new Array(M).fill(0);
       for (var i = 0; i < P.N; i++) {
         var r = (P.d[i] - f[i]) / P.sig[i];
         for (var a = 0; a < M; a++) { g[a] += J[i][a] * r; for (var b = a; b < M; b++) A[a][b] += J[i][a] * J[i][b]; }
       }
+      if (ancla) {
+        var zf = fondo(p), rz = (ancla.lnz - Math.log(zf)) / EPS, jz = p.map(function (v, j) { return j >= n && j <= n + ancla.k ? Math.exp(v) / zf / EPS : 0; });
+        for (a = 0; a < M; a++) { g[a] += jz[a] * rz; for (b = a; b < M; b++) A[a][b] += jz[a] * jz[b]; }
+      }
       for (a = 0; a < M; a++) for (b = 0; b < a; b++) A[a][b] = A[b][a];
       var mejoro = false;
-      while (lam < 1e12) {
+      while (lam < (opciones.lamMax || 1e12)) {
         var B = A.map(function (fila, k) { var c = Array.prototype.slice.call(fila); c[k] += lam * fila[k] + 1e-10; return c; });
         var dlt = resolver(B, g);
         if (!dlt) { lam *= 10; continue; }
         var q = acotar(p.map(function (v, k) { return v + Math.max(-2, Math.min(2, dlt[k])); }));
-        var fq = respuestaLn(P, q, n), cq = chi2De(P, fq);
+        var fq = respuestaLn(P, q, n), cq = chi2De(P, fq) + pena(q);
         if (cq < chi) {
           var rel = (chi - cq) / Math.max(chi, 1e-30);
           p = q; f = fq; chi = cq; lam = Math.max(lam / 5, 1e-9); mejoro = true;
-          quieto = rel < 1e-7 ? quieto + 1 : 0;
+          quieto = rel < (opciones.tol || 1e-7) ? quieto + 1 : 0;
           break;
         }
         lam *= 5;
       }
       if (!mejoro || quieto >= 2) break;
     }
-    return { p: p, chi2: chi, f: f, iteraciones: it, n: n };
+    return { p: p, chi2: ancla ? chi2De(P, f) : chi, f: f, iteraciones: it, n: n };
   }
 
   /* Modelos de arranque: uno desde la curva (cada capa toma rho_a a la profundidad ~ AB/2) y varios al azar. */
@@ -396,14 +404,54 @@
     return i + 1 < s.length ? s[i] * (1 - t) + s[i + 1] * t : s[i];
   }
 
+  /* Hasta dónde puede moverse el fondo de la capa k sin que la curva se explique peor: se fija a otra profundidad,
+     se reajusta todo lo demás y se sigue mientras chi² no pase de `techo`. Cada paso parte del modelo anterior de dos
+     maneras: estirando todo lo de encima, o solo la capa k con su resistencia T = h·ρ fija. */
+  function perfilFondo(P, p0, n, k, techo) {
+    var L = limites(P, n), paso = Math.log(1.25), z0 = 0, out = { modelos: [], chi2: Infinity };
+    for (var j = 0; j <= k; j++) z0 += Math.exp(p0[n + j]);
+    out.lo = out.hi = z0;
+    var op = { ancla: { k: k, lnz: 0 }, maxIter: 40, tol: 1e-5, lamMax: 1e5 };
+    function mover(p, lz, d) { // reajusta desde p, cuyo fondo k está en lz, con ese fondo en lz + d
+      op.ancla.lnz = lz + d;
+      var q = p.slice(), hk = Math.exp(p[n + k]) + Math.exp(lz + d) - Math.exp(lz);
+      for (var j = 0; j <= k; j++) q[n + j] += d;
+      var r = lm(P, q, n, op);
+      if (hk > 0) {
+        q = p.slice(); q[n + k] = Math.log(hk); q[k] = Math.max(L.lo[k], Math.min(L.hi[k], p[k] + p[n + k] - q[n + k]));
+        var r2 = lm(P, q, n, op); if (r2.chi2 < r.chi2) r = r2;
+      }
+      out.chi2 = Math.min(out.chi2, r.chi2);
+      return r;
+    }
+    [-1, 1].forEach(function (s) {
+      var lz = Math.log(z0), p = p0, malos = 0, bueno = { p: p0, lz: lz }, abierto = false;
+      var guardar = function (r, l) { bueno = { p: r.p, lz: l }; out.modelos.push(r.p); };
+      while (malos < 2) {
+        if (s < 0 ? lz - paso < Math.log(P.smin / 3) : lz + paso > Math.log(3 * P.smax)) { abierto = true; break; }
+        var r = mover(p, lz, s * paso); lz += s * paso; p = r.p;
+        if (r.chi2 <= techo) { guardar(r, lz); malos = 0; } else malos++;
+      }
+      if (malos) for (var d = paso / 2; d > paso / 5; d /= 2) { var c = mover(bueno.p, bueno.lz, s * d); if (c.chi2 <= techo) guardar(c, bueno.lz + s * d); }
+      out[s < 0 ? "lo" : "hi"] = Math.exp(bueno.lz);
+      if (abierto && !malos) out[s < 0 ? "abiertoArriba" : "abiertoAbajo"] = true;
+    });
+    return out;
+  }
+
   /* Equivalencia: muestras de modelos de n capas con densidad ∝ exp(−chi²/2) dentro de límites amplios
-     (previa uniforme en ln rho y ln h). Arranca en el mejor modelo por capas. */
+     (previa uniforme en ln rho y ln h). Arranca en el mejor modelo por capas. Una cadena sola puede no llegar a
+     modelos lejanos que explican igual la curva, así que además se mueve el fondo de cada capa con perfilFondo.
+     p05 y p95 son de las muestras; lo y hi, los extremos de las dos cosas, son lo que muestra la página. */
   function equivalencia(datos, capas, opciones) {
     opciones = opciones || {};
     var P = datos.N !== undefined ? datos : preparar(datos), n = capas.n, L = limites(P, n);
+    // Si el mejor modelo no explica los datos con el error declarado, el error real es mayor: se agranda igual
+    // que en la covarianza linealizada, con chi²/(N − M). Sin esto el rango sale más estrecho de lo que es.
+    var chiMin = chi2De(P, respuestaLn(P, capas.p, n)), escala = Math.max(1, chiMin / Math.max(1, P.N - capas.p.length));
     var logPost = function (q) {
       for (var j = 0; j < q.length; j++) if (q[j] < L.lo[j] || q[j] > L.hi[j]) return -Infinity;
-      return -0.5 * chi2De(P, respuestaLn(P, q, n));
+      return -0.5 * chi2De(P, respuestaLn(P, q, n)) / escala;
     };
     // Covarianza de partida: la linealizada, con varianzas acotadas al ancho de los límites.
     var cov = capas.cov.map(function (f, i) {
@@ -415,38 +463,49 @@
       });
     });
     var res = metropolis(logPost, capas.p.slice(), cov, { calentamiento: opciones.calentamiento || 6000, muestras: opciones.muestras || 20000,
-      cada: opciones.cada || 10, semilla: opciones.semilla || 11, progreso: opciones.progreso });
-    var S = res.muestras, M = n * 2 - 1;
+      cada: opciones.cada || 10, semilla: opciones.semilla || 11, progreso: opciones.progreso ? function (f) { opciones.progreso(0.5 * f); } : null });
+    var S = res.muestras, M = n * 2 - 1, perfiles = [], otros = [], techo = chiMin + 2.71 * escala; // 90 % para un parámetro
+    for (var c = 0; c < n - 1; c++) {
+      var pf = perfilFondo(P, capas.p, n, c, techo);
+      perfiles.push(pf); otros = otros.concat(pf.modelos);
+      if (opciones.progreso) opciones.progreso(0.5 + 0.5 * (c + 1) / (n - 1));
+    }
     var stats = function (vals) { return { p05: percentil(vals, 0.05), p50: percentil(vals, 0.5), p95: percentil(vals, 0.95) }; };
+    // El valor de `de` en las muestras, con los extremos ampliados por los modelos del perfil.
+    var rango = function (de) {
+      var o = stats(S.map(de)), v = otros.map(de);
+      o.lo = Math.min.apply(null, [o.p05].concat(v)); o.hi = Math.max.apply(null, [o.p95].concat(v));
+      return o;
+    };
     var capasOut = [];
-    for (var k = 0; k < n; k++) {
-      var rr = S.map(function (q) { return Math.exp(q[k]); });
-      var o = { rho: stats(rr) };
+    var todos = S.concat(otros);
+    [].concat(capas.p.slice(0, n)).forEach(function (_, k) {
+      var o = { rho: rango(function (q) { return Math.exp(q[k]); }) };
       if (k < n - 1) {
-        var hh = S.map(function (q) { return Math.exp(q[n + k]); });
-        var zz = S.map(function (q) { var z = 0; for (var j = 0; j <= k; j++) z += Math.exp(q[n + j]); return z; });
-        o.h = stats(hh); o.base = stats(zz);
-        o.S = stats(S.map(function (q) { return Math.exp(q[n + k] - q[k]); }));
-        o.T = stats(S.map(function (q) { return Math.exp(q[n + k] + q[k]); }));
-        // ¿Toca los límites? La muestra llega a menos de 5 % del ancho del límite.
+        o.h = rango(function (q) { return Math.exp(q[n + k]); });
+        o.base = rango(function (q) { var z = 0; for (var j = 0; j <= k; j++) z += Math.exp(q[n + j]); return z; });
+        o.S = rango(function (q) { return Math.exp(q[n + k] - q[k]); });
+        o.T = rango(function (q) { return Math.exp(q[n + k] + q[k]); });
+        o.sinFondo = !!perfiles[k].abiertoAbajo;
+        // ¿Toca los límites? Algún modelo llega a menos de 5 % del ancho del límite.
         var tol = 0.05 * (L.hi[n + k] - L.lo[n + k]);
-        o.hLibre = S.some(function (q) { return q[n + k] < L.lo[n + k] + tol || q[n + k] > L.hi[n + k] - tol; });
+        o.hLibre = todos.some(function (q) { return q[n + k] < L.lo[n + k] + tol || q[n + k] > L.hi[n + k] - tol; });
       }
       var tolr = 0.05 * (L.hi[k] - L.lo[k]);
-      o.rhoLibre = S.some(function (q) { return q[k] < L.lo[k] + tolr || q[k] > L.hi[k] - tolr; });
-      o.razon = o.rho.p95 / o.rho.p05;
+      o.rhoLibre = todos.some(function (q) { return q[k] < L.lo[k] + tolr || q[k] > L.hi[k] - tolr; });
+      o.razon = o.rho.hi / o.rho.lo;
       capasOut.push(o);
-    }
+    });
     // Banda de resistividad contra profundidad.
     var zmax = opciones.zmax || P.smax, nz = 120, banda = [];
     for (var iz = 0; iz < nz; iz++) {
       var zq = Math.exp(Math.log(P.smin / 10) + (Math.log(zmax) - Math.log(P.smin / 10)) * iz / (nz - 1));
-      var vals = S.map(function (q) { var z = 0; for (var j = 0; j < n - 1; j++) { z += Math.exp(q[n + j]); if (zq < z) return Math.exp(q[j]); } return Math.exp(q[n - 1]); });
-      banda.push({ z: zq, p05: percentil(vals, 0.05), p50: percentil(vals, 0.5), p95: percentil(vals, 0.95) });
+      var v = rango(function (q) { var z = 0; for (var j = 0; j < n - 1; j++) { z += Math.exp(q[n + j]); if (zq < z) return Math.exp(q[j]); } return Math.exp(q[n - 1]); });
+      v.z = zq; banda.push(v);
     }
-    var chis = res.logPost.map(function (v) { return -2 * v; });
+    var chis = res.logPost.map(function (v) { return -2 * v * escala; });
     return { capas: capasOut, banda: banda, aceptacion: res.aceptacion, nMuestras: S.length,
-      chi2: stats(chis), ejemplos: S.filter(function (_, i) { return i % Math.max(1, Math.floor(S.length / 60)) === 0; }).map(function (q) { return aModelo(q, n); }),
+      escala: escala, techo: techo, chi2: stats(chis), nPerfil: otros.length, ejemplos: S.filter(function (_, i) { return i % Math.max(1, Math.floor(S.length / 60)) === 0; }).concat(otros.filter(function (_, i) { return i % Math.max(1, Math.floor(otros.length / 30)) === 0; })).map(function (q) { return aModelo(q, n); }),
       M: M };
   }
 
@@ -476,7 +535,7 @@
   }
 
   var I = { ejecutar: ejecutar, preparar: preparar, aModelo: aModelo, aParametros: aParametros, limites: limites, lm: lm,
-    invertirCapas: invertirCapas, delgadas: delgadas, textoDelgada: textoDelgada, elegirCapas: elegirCapas, occam: occam, metropolis: metropolis, equivalencia: equivalencia,
+    invertirCapas: invertirCapas, delgadas: delgadas, textoDelgada: textoDelgada, elegirCapas: elegirCapas, occam: occam, metropolis: metropolis, equivalencia: equivalencia, perfilFondo: perfilFondo,
     resolver: resolver, propios: propios, seudoinversa: seudoinversa, percentil: percentil, azar: azar, normal: normal, chi2De: chi2De };
   if (typeof module !== "undefined" && module.exports) module.exports = I; else root.Inversion = I;
 })(this);

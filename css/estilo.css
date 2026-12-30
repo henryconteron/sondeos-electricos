@@ -398,6 +398,7 @@ svg.grafico { width: 100%; height: auto; display: block; font-family: inherit; }
 .texto .ecuacion { overflow-x: auto; max-width: none; padding: 2px 0; }
 .hoja p, .hoja li, .hoja h2 { overflow-wrap: anywhere; }
 .hoja td.num { white-space: nowrap; }
+@media (min-width: 380px) { .tabla td.sitio { white-space: nowrap; } }
 .referencias li { margin-bottom: 8px; font-size: .92rem; }
 .referencias li, .texto li { overflow-wrap: anywhere; }
 .katex { font-size: 1.05em; }

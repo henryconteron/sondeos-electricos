@@ -131,17 +131,17 @@
       nombre: "La certeza", da: "Cuánto pueden variar las capas", panel: "equivalencia", banda: "Miles de modelos que explican los datos casi igual de bien.",
       alAbrir: function () { var c = capas(); if (c && c.n > 1 && !equiv() && !B.muestreando()) B.muestrear(); },
       pregunta: function () { return "¿Qué tan seguro es?"; },
-      estado: function () { var q = equiv(), c = capas(); if (!q || !c) return { hay: false }; var k = q.capas[c.n - 2].base; return { hay: true, texto: "Fondo entre " + sig(k.p05, 2) + " y " + sig(k.p95, 2) + " m" }; },
+      estado: function () { var q = equiv(), c = capas(); if (!q || !c) return { hay: false }; var k = q.capas[c.n - 2]; return { hay: true, texto: k.sinFondo ? "Fondo a más de " + sig(k.base.lo, 2) + " m" : "Fondo entre " + sig(k.base.lo, 2) + " y " + sig(k.base.hi, 2) + " m" }; },
       datos: function () {
         var q = equiv(); return M.et("Capas distintas pueden dar la misma curva. Se prueban miles de modelos y se mira entre qué valores se mueven los que también sirven.") +
-          (q ? "<div class='f-lista'>" + q.capas.slice(0, -1).map(function (k, i) { return "<div class='f-dato'><b>" + sig(k.base.p05, 2) + " a " + sig(k.base.p95, 2) + " m</b><span>fondo de la capa " + (i + 1) + ", " + define(k.base) + "</span></div>"; }).join("") + "</div>" : "");
+          (q ? "<div class='f-lista'>" + q.capas.slice(0, -1).map(function (k, i) { return "<div class='f-dato'><b>" + (k.sinFondo ? "más de " + sig(k.base.lo, 2) : sig(k.base.lo, 2) + " a " + sig(k.base.hi, 2)) + " m</b><span>fondo de la capa " + (i + 1) + ", " + define(k.base) + "</span></div>"; }).join("") + "</div>" : "");
       },
-      escena: function (o) { var q = equiv(); return corte(o, function (t) { return q ? sig(q.capas[t.i].rho.p05, 2) + " a " + sig(q.capas[t.i].rho.p95, 2) + " Ω·m" : sig(t.rho) + " Ω·m"; }, function (p) { if (q) { p.bandas = q.capas.slice(0, -1).map(function (k) { return { z0: k.base.p05, z1: k.base.p95 }; }); p.hasta = q.capas[q.capas.length - 2].base.p95 * 1.25; } }); }, ejemplo: esEj,
+      escena: function (o) { var q = equiv(); return corte(o, function (t) { return q ? sig(q.capas[t.i].rho.lo, 2) + " a " + sig(q.capas[t.i].rho.hi, 2) + " Ω·m" : sig(t.rho) + " Ω·m"; }, function (p) { if (q) { p.bandas = q.capas.slice(0, -1).map(function (k) { return { z0: k.base.lo, z1: k.base.hi }; }); p.hasta = q.capas[q.capas.length - 2].base.hi * 1.25; } }); }, ejemplo: esEj,
       resultado: function () {
         var c = capas(), q = equiv(); if (!c) return espera("La certeza"); if (c.n < 2) return { tit: "La certeza", vacio: "Una sola capa", nota: "No hay fondos que comparar." };
         if (!q) return { tit: "La certeza", vacio: B.muestreando() ? "Probando modelos…" : "Sin calcular", nota: "Tarda unos segundos." };
-        var k = q.capas[c.n - 2].base, mal = q.capas.slice(0, -1).filter(function (z) { return z.base.p95 / z.base.p05 >= 3; }).length;
-        return { tit: "La última capa empieza entre", valor: sig(k.p05, 2) + " y " + sig(k.p95, 2), u: "m", clase: "largo", nota: "En 9 de cada 10 modelos que explican tus datos.", aviso: mal ? "Algún fondo puede variar más del triple: los datos casi no lo fijan." : "" };
+        var fin = q.capas[c.n - 2], k = fin.base, mal = q.capas.slice(0, -1).filter(function (z) { return z.base.hi / z.base.lo >= 3; }).length;
+        return { tit: fin.sinFondo ? "La última capa empieza a más de" : "La última capa empieza entre", valor: fin.sinFondo ? sig(k.lo, 2) : sig(k.lo, 2) + " y " + sig(k.hi, 2), u: "m", clase: "largo", nota: "Entre los modelos que explican tus datos.", aviso: mal ? "Algún fondo puede variar más del triple: los datos casi no lo fijan." : "" };
       },
       arte: function (o) { return muestra(o, { bandas: [{ z0: 1.6, z1: 2.5 }, { z0: 6.5, z1: 10 }, { z0: 24, z1: 44 }] }); }
     },
@@ -178,7 +178,7 @@
       arte: function (o) { return muestra(o, { capas: [{ a: 0, b: 10, rho: 60 }, { a: 10, b: Infinity, rho: 900 }], abre: 0.44, antes: function (Y, g) { var u = o.letra, x = o.w / 2; return "<path d='M" + D.n(x - o.w * 0.44) + " " + D.n(g) + "C" + D.n(x - o.w * 0.4) + " " + D.n(o.h * 0.95) + " " + D.n(x + o.w * 0.4) + " " + D.n(o.h * 0.95) + " " + D.n(x + o.w * 0.44) + " " + D.n(g) + "' fill='none' stroke='#e0452f' stroke-width='" + D.n(u * 0.24) + "' stroke-dasharray='" + D.n(u * 0.7) + " " + D.n(u * 0.5) + "'/>"; } }); }
     }
   };
-  function define(q) { var r = q.p95 / q.p05; return r < 1.5 ? "bien definido" : r < 3 ? "más o menos definido" : "poco definido"; }
+  function define(q) { var r = q.hi / q.lo; return r < 1.5 ? "bien definido" : r < 3 ? "más o menos definido" : "poco definido"; }
   function poro(k, t) { var x = M.leer(t); if (!(x >= 1 && x <= 60)) return "Escribe una porosidad entre 1 y 60 %."; B.agua(function (s) { s[k] = x; }); }
 
   // ---------------------------------------------------------------- informe
@@ -202,8 +202,8 @@
       sup.push("Las capas son planas, parejas y se extienden mucho hacia los lados.", "Cada lectura tiene un error de " + sig(S().error) + " %, salvo las que traen el suyo."); fal.push("Una perforación o un pozo cercano para saber qué material es cada capa.", "Otro sondeo en otra dirección, para ver si las capas son planas.");
     } else if (u.length) fal.push(u.length < 3 ? "Al menos 3 lecturas para calcular las capas." : B.calculando() ? "El cálculo todavía está en marcha." : B.error() || "Las capas.");
     if (q && c) {
-      t = M.tabla([["Capa"], ["Resistividad (Ω·m)", 1], ["Espesor (m)", 1], ["Fondo (m)", 1], ["Fondo"]], q.capas.map(function (k, i) { var f = function (z) { return sig(z.p05) + " a " + sig(z.p95); }, ult = i === c.n - 1; return [i + 1, f(k.rho), ult ? "—" : f(k.h), ult ? "—" : f(k.base), ult ? "—" : define(k.base)]; }));
-      sec.push({ t: "La certeza", html: "<p>Entre estos valores se mueven 9 de cada 10 modelos que explican las lecturas.</p>" + t.html, txt: t.txt }); refs.push("Maillet", "Metropolis", "Hastings", "Haario");
+      t = M.tabla([["Capa"], ["Resistividad (Ω·m)", 1], ["Espesor (m)", 1], ["Fondo (m)", 1], ["Fondo"]], q.capas.map(function (k, i) { var f = function (z) { return sig(z.lo) + " a " + sig(z.hi); }, ult = i === c.n - 1; return [i + 1, f(k.rho), ult ? "—" : f(k.h), ult ? "—" : k.sinFondo ? "más de " + sig(k.base.lo) : f(k.base), ult ? "—" : define(k.base)]; }));
+      sec.push({ t: "La certeza", html: "<p>Entre estos valores se mueven los modelos que explican igual de bien las lecturas.</p>" + t.html, txt: t.txt }); refs.push("Maillet", "Metropolis", "Hastings", "Haario");
       if (q.capas.some(function (k) { return k.rhoLibre || k.hLibre; })) rev.push("Algún intervalo llega al límite de búsqueda: ahí el valor no lo fijan los datos.");
     } else if (c && c.n > 1) fal.push("Los intervalos de La certeza todavía se están calculando.");
     if (c) {
