@@ -264,6 +264,28 @@ Object.keys(CAMPO).forEach(function (k) {
   ok(I.delgadas([100, 10, 100], [10, 1.1]).length === 0 && I.delgadas([100, 1000, 100], [10, 0.9])[0].que === "T", "límite del décimo y capa resistiva");
 })();
 
+// ---------------------------------------------------------------- 14. El sondeo con que se publicó el método de Occam (Constable et al., 1987)
+seccion = "Constable et al. (1987)";
+(function () {
+  var C = require(path.join(__dirname, "constable.json")), P = C.publicado, n = C.filas.length;
+  var d = X.leer("AB/2;rho_a;error\n" + C.filas.map(function (f) { return [f[0], Math.pow(10, f[1]).toPrecision(8), (f[2] * Math.LN10 * 100).toFixed(5)].join(";"); }).join("\n"), "S", 10);
+  ok(d.medidas.length === 28 && !d.usar.includes(false), "28 lecturas, de 5 m a 95 km");
+  var seis = I.invertirCapas(d, 6, {});
+  ok(Math.abs(seis.rms - P.rms_seis_capas) < 0.01, "seis capas: desajuste " + seis.rms.toFixed(3) + ", publicado 0.81");
+  // Ningún modelo de capas puede bajar del mínimo teórico de Parker. Bajar sería un error del problema directo.
+  var minimo = Math.min.apply(null, [3, 4, 5, 7, 8].map(function (k) { return I.invertirCapas(d, k, {}).rms; }).concat(seis.rms));
+  ok(minimo >= P.rms_minimo_1D && minimo < 0.82, "de 3 a 8 capas el menor es " + minimo.toFixed(3) + ", por encima del mínimo posible 0.75");
+  // Con 25 capas, las de la página, y con 40.
+  function suave(rms, capas) { return I.occam(d, { objetivo: n * rms * rms, capas: capas }); }
+  P.rms_modelos_suaves.forEach(function (r) { var o = suave(r, 40); ok(o.alcanzoObjetivo && Math.abs(o.rms - r) < 0.002, "modelo suave con desajuste " + r); });
+  // Lo que el artículo da por exigido por los datos: la resistividad baja en profundidad, desde unos 2 km.
+  function caida(o) { var k = o.rho.indexOf(Math.max.apply(null, o.rho)); return { z: o.techo[k], veces: o.rho[k] / o.rho[o.rho.length - 1] }; }
+  var c1 = caida(suave(1, 25)), c15 = caida(suave(1.5, 25));
+  ok(c1.z > 1000 && c1.z < 5000 && c1.veces > 4, "la resistividad cae " + c1.veces.toFixed(1) + " veces desde " + c1.z.toFixed(0) + " m");
+  ok(c15.veces < 0.5 * c1.veces, "y casi desaparece con desajuste 1.5 (" + c15.veces.toFixed(1) + " veces)");
+  informe("seis capas " + seis.rms.toFixed(3) + " (publicado 0.81), mínimo de 3 a 8 capas " + minimo.toFixed(3) + " (límite 1D 0.75)", "caída profunda × " + c1.veces.toFixed(1) + " desde " + c1.z.toFixed(0) + " m");
+})();
+
 seccion = "listas escritas a mano";
 [["80, 12, 150", [80, 12, 150]], ["80 12 150", [80, 12, 150]], ["80,12,150", [80, 12, 150]], ["80;12", [80, 12]], ["80,5; 12,3", [80.5, 12.3]], ["80,5 12,3", [80.5, 12.3]], ["80.5, 12.3", [80.5, 12.3]], ["", []]]
   .forEach(function (c) { ok(JSON.stringify(X.listaNumeros(c[0])) === JSON.stringify(c[1]), "«" + c[0] + "»: " + X.listaNumeros(c[0])); });

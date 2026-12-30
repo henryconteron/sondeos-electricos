@@ -29,7 +29,7 @@ El informe se arma con lo que haya, incluso un solo dato, y sale en PDF o como t
 node tests/pruebas.js
 ```
 
-189 pruebas, entre ellas:
+197 pruebas, entre ellas:
 
 - Solución exacta de dos capas por imágenes, con contrastes k de −0.99 a 0.99: diferencia máxima 1.8 × 10⁻¹² (Schlumberger ideal), 2.8 × 10⁻⁷ (Wenner) y 4.4 × 10⁻⁷ (Schlumberger con MN finito).
 - Seis modelos de 3 a 5 capas integrados con mpmath a 25 cifras sin filtros digitales: 1.4 × 10⁻¹¹ (Schlumberger) y 5 × 10⁻⁶ (Wenner, en el modelo de contraste extremo).
@@ -37,6 +37,7 @@ node tests/pruebas.js
 - Inversión de un conjunto sintético con 3 % de ruido: llega al mismo mínimo que la inversión por capas de pyGIMLi (χ²/N = 0.339, parámetros iguales en menos de 0.2 % salvo la capa resistiva equivalente, cuyo T coincide en 0.1 %); BIC elige las 4 capas verdaderas; Occam llega a χ²/N = 1.
 - El muestreador recupera una gaussiana conocida, y en el conjunto de prueba los valores verdaderos (o su S y T en las capas equivalentes) caen dentro de los intervalos del 90 %.
 - Diez sondeos de campo del USGS (Bisdorf, 2002) con su interpretación publicada: la conductancia longitudinal hasta un cuarto del AB/2 máximo difiere entre 0.3 y 21 %.
+- El sondeo de Constable et al. (1987, tabla 2), con el que se publicó el método de Occam: seis capas dan un desajuste de 0.806 (publicado, 0.81) y los modelos suaves alcanzan los tres desajustes del artículo.
 - Lectura de datos, factores geométricos, ley de Archie y recuperación de los cuatro ejemplos sintéticos.
 
 Los valores de referencia están en `tests/referencias.json` y se generan con `tests/generar_referencias.py` (necesita `pip install mpmath pygimli`). `tests/interfaz.js` es una prueba de humo de la página con jsdom. Necesitan Node 18 o más nuevo.

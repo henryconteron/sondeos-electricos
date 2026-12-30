@@ -2,6 +2,10 @@
 
 Lo más reciente va primero. En negrita, lo que puede cambiar un resultado anterior.
 
+## Sin publicar
+
+- Comprobado con el sondeo de Constable et al. (1987), el que presentó el método de Occam: seis capas dan 0.806 y el artículo 0.81. Los modelos suaves alcanzan los tres desajustes publicados. El cálculo no cambia.
+
 ## 2026-12-29
 
 - La página abre sin conexión después de la primera visita y se puede instalar en el celular o en el computador.
