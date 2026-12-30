@@ -29,7 +29,7 @@ El informe se arma con lo que haya, incluso un solo dato, y sale en PDF o como t
 node tests/pruebas.js
 ```
 
-197 pruebas, entre ellas:
+204 pruebas, entre ellas:
 
 - Solución exacta de dos capas por imágenes, con contrastes k de −0.99 a 0.99: diferencia máxima 1.8 × 10⁻¹² (Schlumberger ideal), 2.8 × 10⁻⁷ (Wenner) y 4.4 × 10⁻⁷ (Schlumberger con MN finito).
 - Seis modelos de 3 a 5 capas integrados con mpmath a 25 cifras sin filtros digitales: 1.4 × 10⁻¹¹ (Schlumberger) y 5 × 10⁻⁶ (Wenner, en el modelo de contraste extremo).
@@ -38,6 +38,7 @@ node tests/pruebas.js
 - El muestreador recupera una gaussiana conocida, y en el conjunto de prueba los valores verdaderos (o su S y T en las capas equivalentes) caen dentro de los intervalos del 90 %.
 - Diez sondeos de campo del USGS (Bisdorf, 2002) con su interpretación publicada: la conductancia longitudinal hasta un cuarto del AB/2 máximo difiere entre 0.3 y 21 %.
 - El sondeo de Constable et al. (1987, tabla 2), con el que se publicó el método de Occam: seis capas dan un desajuste de 0.806 (publicado, 0.81) y los modelos suaves alcanzan los tres desajustes del artículo.
+- Un sondeo del USGS a unos 400 m de un pozo de 298 m con registro eléctrico (Zohdy et al., 1994). El relleno sale de 14 a 17 Ω·m; el registro da 10 a 15. Dos capas resistivas de 17 y 5 m, a 250 m de hondura, no se ven desde la superficie. La base resistiva queda más honda que el pozo y sigue sin comprobarse.
 - Lectura de datos, factores geométricos, ley de Archie y recuperación de los cuatro ejemplos sintéticos.
 
 Los valores de referencia están en `tests/referencias.json` y se generan con `tests/generar_referencias.py` (necesita `pip install mpmath pygimli`). `tests/interfaz.js` es una prueba de humo de la página con jsdom. Necesitan Node 18 o más nuevo.
@@ -71,7 +72,7 @@ vendor/letras/          Fredoka y Nunito Sans (SIL OFL 1.1)
 
 ## Límites
 
-Tierra de capas horizontales, homogéneas e isótropas. Contactos inclinados, cuerpos laterales, topografía y anisotropía producen curvas que un modelo 1D no explica o explica con capas engañosas. Se comparó con otra interpretación de sondeos de campo, no con perforaciones. Ninguna inversión reemplaza una perforación.
+Tierra de capas horizontales, homogéneas e isótropas. Contactos inclinados, cuerpos laterales, topografía y anisotropía producen curvas que un modelo 1D no explica o explica con capas engañosas. Casi todas las comparaciones son con otras interpretaciones de los mismos sondeos; con una perforación al lado hay un solo caso, que no llegó a la base. Ninguna inversión reemplaza una perforación.
 
 ## Ver también
 

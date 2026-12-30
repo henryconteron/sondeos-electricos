@@ -286,6 +286,30 @@ seccion = "Constable et al. (1987)";
   informe("seis capas " + seis.rms.toFixed(3) + " (publicado 0.81), mínimo de 3 a 8 capas " + minimo.toFixed(3) + " (límite 1D 0.75)", "caída profunda × " + c1.veces.toFixed(1) + " desde " + c1.z.toFixed(0) + " m");
 })();
 
+// ---------------------------------------------------------------- 15. Un sondeo junto a un pozo con registro eléctrico (Zohdy et al., 1994)
+seccion = "Beaver Dam 44 y el pozo Jackson Wash";
+(function () {
+  var W = require(path.join(__dirname, "pozo.json")), s = W.ab2_m, v = W.rho_a, d = X.leer("AB/2;rho_a\n" + s.map(function (a, k) { return a + ";" + v[k]; }).join("\n"), "S", 5);
+  function desajuste(rho, h) { return Math.sqrt(s.reduce(function (a, L, k) { return a + Math.pow(Math.log(D.schlumbergerIdeal(L, rho, h) / v[k]) / 0.05, 2); }, 0) / s.length); }
+  function espesores(l) { return l.map(function (z, k) { return z - (k ? l[k - 1] : 0); }); }
+  ok(s.length === 20 && v.length === 20 && d.medidas.length === 20, "20 lecturas");
+  // El modelo que publica el informe reproduce las lecturas: confirma cómo se emparejaron con sus distancias.
+  var U = W.modelo_usgs, hU = espesores(U.base_m);
+  ok(s.every(function (L, k) { return k === 0 || Math.abs(D.schlumbergerIdeal(L, U.rho, hU) / v[k] - 1) < 0.14; }), "el modelo del informe reproduce las lecturas desde 4 m");
+  // Sin mirar el pozo: cinco capas. La cuarta es el relleno y la quinta la base resistiva.
+  var e = I.elegirCapas(d, 6, {}), c = e.resultados.filter(function (r) { return r.n === 5; })[0], q = I.equivalencia(d, c, { muestras: 12000, semilla: 3 });
+  var relleno = q.capas[3].rho, base = q.capas[3].base;
+  ok(e.sugerido === 5 && c.rms < 0.4, "la página propone cinco capas");
+  ok(relleno.p05 < W.pozo.relleno_ohm_m[1] && relleno.p95 < 18, "relleno de " + relleno.p05.toFixed(0) + " a " + relleno.p95.toFixed(0) + " Ω·m; el registro del pozo, 10 a 15 en la mayor parte");
+  ok(base.p05 > W.pozo.fondo_m, "la base resistiva queda más honda que el pozo, que no la tocó (" + base.p05.toFixed(0) + " a " + base.p95.toFixed(0) + " m)");
+  // Con las capas del pozo puestas a mano, el sondeo se explica igual: dos capas de 17 y 5 m a 250 m de hondura no se ven.
+  var h3 = c.h.slice(0, 3), z3 = h3.reduce(function (a, b) { return a + b; }, 0), conPozo = desajuste(c.rho.slice(0, 3).concat([15.3, 80, 7, 90, 15, 1e4]), h3.concat([250 - z3, 17, 19, 5, 92]));
+  ok(conPozo < 0.5, "con las capas que cortó el pozo el desajuste es " + conPozo.toFixed(2) + ", el del modelo libre " + c.rms.toFixed(2));
+  // Y la base honda hace falta: sin ella la rama final no sube.
+  ok(desajuste(c.rho.slice(0, 3).concat([15.3, 80, 7, 90, 15]), h3.concat([250 - z3, 17, 19, 5])) > 3, "sin una base resistiva bajo el pozo no se explica la curva");
+  informe("relleno " + relleno.p50.toFixed(1) + " Ω·m (pozo 10 a 15), base a " + base.p05.toFixed(0) + "–" + base.p95.toFixed(0) + " m (el pozo llegó a 298)", "desajuste con las capas del pozo " + conPozo.toFixed(2) + ", libre " + c.rms.toFixed(2));
+})();
+
 seccion = "listas escritas a mano";
 [["80, 12, 150", [80, 12, 150]], ["80 12 150", [80, 12, 150]], ["80,12,150", [80, 12, 150]], ["80;12", [80, 12]], ["80,5; 12,3", [80.5, 12.3]], ["80,5 12,3", [80.5, 12.3]], ["80.5, 12.3", [80.5, 12.3]], ["", []]]
   .forEach(function (c) { ok(JSON.stringify(X.listaNumeros(c[0])) === JSON.stringify(c[1]), "«" + c[0] + "»: " + X.listaNumeros(c[0])); });

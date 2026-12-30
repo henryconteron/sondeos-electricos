@@ -1,0 +1,6 @@
+{"fuente":"Zohdy, A. A. R., Bisdorf, R. J. y Gates, J. S. (1994). A direct-current resistivity survey of the Beaver Dam Wash drainage in southwest Utah, southeast Nevada, and northwest Arizona. U.S. Geological Survey Open-File Report 94-676. Dominio público. Sondeo 44 (apéndice 2) y pozo Jackson Wash, a unos 400 m (900 pies al norte y 960 al oeste).",
+"nota":"Las lecturas se tomaron del texto reconocido del informe escaneado. Se comprobaron con el modelo que publica el propio informe, que las reproduce.",
+"ab2_m":[3.05,4.27,6.10,9.14,12.19,18.29,24.38,30.48,30.48,42.67,60.96,91.44,121.92,182.88,243.84,304.80,304.80,426.72,609.60,914.40],
+"rho_a":[390,222,130,93,78,58,46.5,42.2,41,34,30.3,24.5,20.5,18,18.5,18,18.7,21.5,26.8,39],
+"modelo_usgs":{"base_m":[2.06,3.03,4.44,6.52,9.57,14.05,20.63,30.28,44.44,65.23,95.74,140.53,206.27,302.77],"rho":[404.83,81.75,55.61,90.43,72.28,40.30,32.49,34.66,29.64,21.86,15.97,11.30,12.78,28.22,85.05]},
+"pozo":{"fondo_m":298,"relleno_ohm_m":[10,15],"capas":[{"techo":250,"base":267,"rho":80},{"techo":267,"base":286,"rho":7},{"techo":286,"base":291,"rho":90},{"techo":291,"base":298,"rho":15}]}}

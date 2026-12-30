@@ -4,6 +4,7 @@ Lo más reciente va primero. En negrita, lo que puede cambiar un resultado anter
 
 ## Sin publicar
 
+- Primera comparación con una perforación: un sondeo del USGS junto a un pozo de 298 m con registro eléctrico. La resistividad del relleno coincide; dos capas de 17 y 5 m a 250 m de hondura no se ven. Está en «Cómo se calcula». El cálculo no cambia.
 - Comprobado con el sondeo de Constable et al. (1987), el que presentó el método de Occam: seis capas dan 0.806 y el artículo 0.81. Los modelos suaves alcanzan los tres desajustes publicados. El cálculo no cambia.
 
 ## 2026-12-29

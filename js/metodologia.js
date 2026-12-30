@@ -76,6 +76,13 @@
     "</tbody></table>",
     "<p>Las conductancias difieren entre 0.3 y 21 %. El desajuste del USGS es mayor porque su programa trabaja con la curva corrida y suavizada entre tramos de MN, y aquí se compara con las lecturas originales. El informe no dice el MN/2 de cada lectura, así que se usó el Schlumberger ideal. En ADRS 108 el modelo de seis capas, el mejor por BIC, tiene una de 0.6 m y 0.2 Ω·m a 254 m: es la equivalencia de una capa conductora, y de ahí salió el aviso de capas delgadas.</p>",
     "<p><b>El sondeo con que se presentó el método de Occam.</b> Constable et al. (1987, tabla 2) publican 28 lecturas del centro de Australia, con AB/2 de 5 m a 95 km, y los resultados de otros programas. Con seis capas, esta página llega a un desajuste (raíz de " + i("\\chi^2/N") + ") de 0.806; el publicado es 0.81. Entre 3 y 8 capas nunca baja de 0.80, y el mínimo posible para un subsuelo 1D es 0.75 (calculado con el método de Parker, según el mismo artículo). Los modelos suaves alcanzan los tres desajustes publicados (1.5, 1.0 y 0.87, este último con 40 capas en vez de 25) y muestran el rasgo que los autores consideran exigido por los datos: la resistividad cae en profundidad, unas 9 veces desde 2 km, y solo 2 veces si se acepta un desajuste de 1.5.</p>",
+    "<p><b>Contra una perforación.</b> En Beaver Dam Wash (Utah), el USGS perforó 298 m a unos 400 m de su sondeo 44 y le corrió registro eléctrico (Zohdy et al., 1994). Sin mirar el pozo, esta página propone cinco capas:</p>",
+    "<table class='tabla'><thead><tr><th></th><th>Esta página, con el sondeo solo</th><th>El pozo</th></tr></thead><tbody>",
+    "<tr><td>Relleno</td><td>de 41 m a unos 385 m, 14 a 17 Ω·m</td><td>la mayor parte, 10 a 15 Ω·m</td></tr>",
+    "<tr><td>Capas resistivas</td><td>no las ve</td><td>80 Ω·m de 250 a 267 m y 90 Ω·m de 286 a 291 m</td></tr>",
+    "<tr><td>Base resistiva</td><td>entre 320 y 430 m</td><td>no la tocó: terminó a 298 m en material de 15 Ω·m</td></tr>",
+    "</tbody></table>",
+    "<p>Las dos capas resistivas no son un error de la inversión. Si se ponen en el modelo a mano, la curva se explica igual (0.33 contra 0.32 de desajuste): <b>una capa de 5 o de 17 m a 250 m de hondura no se ve desde la superficie</b>. La base bajo el pozo sí hace falta, porque sin ella la curva no sube al final; los autores llegan a lo mismo. Es un solo pozo y no alcanzó la base, así que esa hondura sigue sin comprobarse. En otro estudio del mismo grupo, en California, dos pozos encontraron granito a 328 y 334 m donde el sondeo, a 300 m de distancia, lo ponía a unos 450 m (Zohdy y Bisdorf, 1990).</p>",
 
     "<h3>8. Interpretación orientativa</h3>",
     "<p>La resistividad depende sobre todo del agua de los poros, de su salinidad y de la arcilla, así que rangos muy distintos se superponen. Loke (2015), resumiendo a Keller y Frischknecht (1966), Daniels y Alberty (1966) y Telford et al. (1990), da: rocas ígneas y metamórficas de unos 1000 a 10 millones de Ω·m según estén secas o húmedas; rocas sedimentarias de 10 a 10 000 Ω·m, casi siempre menos de 1000; sedimentos no consolidados de 10 a menos de 1000 Ω·m; agua subterránea de 10 a 100 Ω·m y agua de mar de unos 0.2 Ω·m.</p>",
@@ -92,7 +99,7 @@
     "<li>Una capa con anisotropía se ve como una capa isótropa más gruesa con la resistividad media geométrica (pseudoanisotropía): el espesor sale inflado por el coeficiente de anisotropía.</li>",
     "<li>Supresión: una capa intermedia delgada cuya resistividad está entre las de sus vecinas puede no verse en la curva.</li>",
     "<li>El semiespacio y las capas profundas solo están restringidos hasta donde llega la sensibilidad, que depende del modelo; la banda de equivalencia muestra dónde los datos dejan de mandar.</li>",
-    "<li>Cuatro de los cinco ejemplos de la página son sintéticos, generados con el mismo modelo directo y ruido conocido; el quinto es un sondeo medido por el USGS. La comparación de la sección 7 es contra otra interpretación de las mismas lecturas, no contra una perforación.</li>",
+    "<li>Cuatro de los cinco ejemplos de la página son sintéticos, generados con el mismo modelo directo y ruido conocido; el quinto es un sondeo medido por el USGS. Casi toda la comparación de la sección 7 es contra otras interpretaciones de las mismas lecturas; con una perforación al lado hay un solo caso.</li>",
     "</ul>",
 
     "<h3>Referencias</h3>",
@@ -118,6 +125,8 @@
     "<li>Rücker, C., Günther, T. y Wagner, F. M. (2017). pyGIMLi: an open-source library for modelling and inversion in geophysics. <i>Computers &amp; Geosciences</i>, 109, 106–123. " + doi("10.1016/j.cageo.2017.07.011") + "</li>",
     "<li>Schwarz, G. (1978). Estimating the dimension of a model. <i>The Annals of Statistics</i>, 6(2), 461–464. " + doi("10.1214/aos/1176344136") + "</li>",
     "<li>Telford, W. M., Geldart, L. P. y Sheriff, R. E. (1990). <i>Applied Geophysics</i>, 2.ª ed. Cambridge University Press.</li>",
+    "<li>Zohdy, A. A. R. y Bisdorf, R. J. (1990). <i>Ground-water exploration using deep Schlumberger soundings at Edwards AFB, California, Part I: Graham Ranch and Rogers Lake</i>. U.S. Geological Survey Open-File Report 90-536.</li>",
+    "<li>Zohdy, A. A. R., Bisdorf, R. J. y Gates, J. S. (1994). <i>A direct-current resistivity survey of the Beaver Dam Wash drainage in southwest Utah, southeast Nevada, and northwest Arizona</i>. U.S. Geological Survey Open-File Report 94-676.</li>",
     "<li>Zohdy, A. A. R. y Bisdorf, R. J. (1989). <i>Programs for the automatic processing and interpretation of Schlumberger sounding curves in QuickBASIC 4.0</i>. U.S. Geological Survey Open-File Report 89-137 A y B, 64 p.</li>",
     "<li>Filtros digitales: libdlf, <a href='https://github.com/emsig/libdlf'>github.com/emsig/libdlf</a> (CC BY 4.0).</li>",
     "</ul>"
