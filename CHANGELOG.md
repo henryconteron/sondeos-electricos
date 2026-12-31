@@ -2,7 +2,7 @@
 
 Lo más reciente va primero. En negrita, lo que puede cambiar un resultado anterior.
 
-## Sin publicar
+## 2026-12-30
 
 - **Los rangos de La certeza salen más anchos.** El muestreo podía no llegar a modelos lejanos que explican igual la curva, y el resultado cambiaba con la semilla. Ahora la página mueve además el fondo de cada capa y reajusta lo demás. También ensancha los rangos cuando la curva calza peor que el error declarado. El mejor modelo no cambia. El CSV trae ahora `rho_min`, `rho_max`, `h_min`, `h_max`, `base_min` y `base_max` en vez de los percentiles.
 - Comparado con ocho sondeos junto a pozos que conocen la hondura de la base (Nebraska, USGS): el rango la contiene en los ocho; el mejor modelo solo falla entre 3 y 77 %.
